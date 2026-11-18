@@ -1,0 +1,80 @@
+/* Adoovy Media Offload - RTL overrides */
+
+#smof .wrap {
+	direction: rtl;
+	text-align: right;
+}
+
+#smof .form-table th {
+	padding: 24px 28px 24px 16px;
+}
+
+#smof .form-table td {
+	padding: 24px 16px 24px 28px;
+}
+
+#smof input[type="checkbox"] {
+	margin-left: 8px;
+	margin-right: 0;
+}
+
+.smof-radio-option {
+	padding: 16px 52px 16px 18px;
+}
+
+.smof-radio-option input[type="radio"] {
+	right: 18px;
+	left: auto;
+}
+
+.smof-checkbox-option {
+	padding-right: 56px;
+	padding-left: 0;
+}
+
+#smof .smof-checkbox-option input[type="checkbox"] {
+	right: 0;
+	left: auto;
+}
+
+#smof .smof-checkbox-option input[type="checkbox"]:checked::before {
+	transform: translateX(-18px);
+}
+
+#smof .smof-checkbox-option input[type="checkbox"]::before {
+	left: auto;
+	right: 3px;
+}
+
+#smof .smof-section-header::before {
+	left: auto;
+	right: 0;
+	border-radius: 4px 0 0 4px;
+}
+
+.smof-field input[type="text"] {
+	direction: ltr;
+	text-align: left;
+}
+
+.smof-topbar .smof-brand {
+	flex-direction: row-reverse;
+}
+
+.smof-topbar .smof-menu nav a {
+	flex-direction: row-reverse;
+}
+
+.smof-password-field-wrapper .smof-password-input {
+	padding-left: 44px !important;
+	padding-right: 14px !important;
+}
+
+.smof-toggle-password {
+	left: 6px;
+	right: auto;
+}
+
+#smof .submit {
+	text-align: right;
+}
