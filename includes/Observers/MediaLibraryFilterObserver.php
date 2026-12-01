@@ -73,10 +73,7 @@ class MediaLibraryFilterObserver implements ObserverInterface
             return;
         }
 
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter in admin list table
-        $current_status = isset($_GET[self::QUERY_VAR])
-            ? $this->validateStatus(sanitize_text_field(wp_unslash($_GET[self::QUERY_VAR])))
-            : '';
+        $current_status = $this->getRequestedStatus();
 
         $options = $this->getFilterOptions();
 
@@ -118,6 +115,19 @@ class MediaLibraryFilterObserver implements ObserverInterface
     }
 
     /**
+     * Read the requested offload-status filter from the URL.
+     * This only reads a read-only list filter, so no nonce is needed.
+     */
+    private function getRequestedStatus(): string
+    {
+        if (!isset($_GET[self::QUERY_VAR])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter in admin list table.
+            return '';
+        }
+
+        return $this->validateStatus(sanitize_text_field(wp_unslash($_GET[self::QUERY_VAR]))); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter in admin list table.
+    }
+
+    /**
      * Validate status against allowed values (whitelist).
      *
      * @param string $status The status to validate.
@@ -153,10 +163,7 @@ class MediaLibraryFilterObserver implements ObserverInterface
             return;
         }
 
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter in admin list table
-        $status = isset($_GET[self::QUERY_VAR])
-            ? $this->validateStatus(sanitize_text_field(wp_unslash($_GET[self::QUERY_VAR])))
-            : '';
+        $status = $this->getRequestedStatus();
 
         if (empty($status)) {
             return;
@@ -217,7 +224,7 @@ class MediaLibraryFilterObserver implements ObserverInterface
         if (!empty($meta_query)) {
             // Initialize meta_query if not set
             if (!isset($query['meta_query']) || !is_array($query['meta_query'])) {
-                $query['meta_query'] = [];
+                $query['meta_query'] = []; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Needed to filter by offload status.
             }
 
             // If our meta query has a relation key, it's a complete query structure

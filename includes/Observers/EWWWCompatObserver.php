@@ -115,7 +115,7 @@ class EWWWCompatObserver implements ObserverInterface
         }
 
         if (!$webp_uploaded) {
-            error_log("SMOF EWWW Compat: Skipping local deletion for attachment {$attachment_id} - WebP upload incomplete");
+            smof_log("SMOF EWWW Compat: Skipping local deletion for attachment {$attachment_id} - WebP upload incomplete");
             return;
         }
 
@@ -245,11 +245,15 @@ class EWWWCompatObserver implements ObserverInterface
         global $wpdb;
         $table_name = $wpdb->prefix . 'ewwwio_images';
 
+        $table_name = esc_sql($table_name);
+
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Reads EWWW's own table; the table name is built from $wpdb->prefix and escaped.
         $webp_size = $wpdb->get_var($wpdb->prepare(
             "SELECT webp_size FROM {$table_name} WHERE path IN (%s, %s) LIMIT 1",
             $ewww_path,
             $absolute_path
         ));
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
         $should_skip = empty($webp_size);
         $cache[$image_url] = $should_skip;
@@ -426,7 +430,7 @@ class EWWWCompatObserver implements ObserverInterface
                 }
             } catch (\Exception $e) {
                 $all_uploaded = false;
-                error_log("SMOF EWWW Compat: Error uploading {$webp_path}: " . $e->getMessage());
+                smof_log("SMOF EWWW Compat: Error uploading {$webp_path}: " . $e->getMessage());
             }
         }
 

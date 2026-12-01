@@ -61,7 +61,7 @@ class BulkOffloadHandler
                 wp_schedule_event(time(), 'smof_fifteen_min', 'smof_check_stalled_processes');
             }
         } catch (\Exception $e) {
-            error_log('SMOF - Error: ' . $e->getMessage());
+            smof_log('SMOF - Error: ' . $e->getMessage());
         }
     }
 
@@ -98,7 +98,7 @@ class BulkOffloadHandler
             // Get current bulk offload data for logging
             $bulk_data = smof_get_bulk_offload_data();
 
-            error_log(sprintf(
+            smof_log(sprintf(
                 'SMOF: Detected stalled bulk offload process. Lock time: %s, Last update: %s, Processed: %d/%d',
                 gmdate('Y-m-d H:i:s', $process_lock),
                 gmdate('Y-m-d H:i:s', $last_update),
@@ -125,7 +125,7 @@ class BulkOffloadHandler
 
             // Only reset if status indicates it's still processing
             if (isset($bulk_data['status']) && in_array($bulk_data['status'], ['processing', 'starting'])) {
-                error_log('SMOF: Cleaning up very old bulk offload process (>1 hour)');
+                smof_log('SMOF: Cleaning up very old bulk offload process (>1 hour)');
 
                 $this->force_unlock_process();
                 smof_update_bulk_offload_data([
@@ -201,7 +201,7 @@ class BulkOffloadHandler
                 'total'     => $bulk_offload_data['total'],
             ]);
         } catch (\Exception $e) {
-            error_log('SMOF Bulk Offload Error: ' . $e->getMessage());
+            smof_log('SMOF Bulk Offload Error: ' . $e->getMessage());
             wp_send_json_error([
                 'message' => $e->getMessage()
             ], 500);

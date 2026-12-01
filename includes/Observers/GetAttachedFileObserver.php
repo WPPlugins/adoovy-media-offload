@@ -80,7 +80,7 @@ class GetAttachedFileObserver implements ObserverInterface
 
         $tmp = download_url($remote_url, 30);
         if (is_wp_error($tmp)) {
-            error_log('SMOF - GetAttachedFileObserver - Error downloading file: ' . $tmp->get_error_message());
+            smof_log('SMOF - GetAttachedFileObserver - Error downloading file: ' . $tmp->get_error_message());
             return $file;
         }
 

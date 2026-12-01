@@ -124,7 +124,7 @@ class AttachmentOffloadButtonObserver implements ObserverInterface
             ]);
         }
 
-        $attachment_id = intval($_POST['attachment_id']);
+        $attachment_id = isset($_POST['attachment_id']) ? absint(wp_unslash($_POST['attachment_id'])) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce is verified in verify_ajax_request() above.
 
         // Verify attachment exists and is not already offloaded
         if (!get_post($attachment_id) || $this->is_offloaded($attachment_id)) {

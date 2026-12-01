@@ -292,6 +292,7 @@ class OffloadCommand
         if ($skip_failed) {
             // Exclude attachments with errors
             if ($limit > 0) {
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- WP-CLI batch query over attachments; results must not be cached.
                 return $wpdb->get_col($wpdb->prepare(
                     "SELECT p.ID FROM {$wpdb->posts} p 
                     LEFT JOIN {$wpdb->postmeta} pm1 ON p.ID = pm1.post_id AND pm1.meta_key = 'smof_offloaded'
@@ -317,6 +318,7 @@ class OffloadCommand
         } else {
             // Include all non-offloaded attachments
             if ($limit > 0) {
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- WP-CLI batch query over attachments; results must not be cached.
                 return $wpdb->get_col($wpdb->prepare(
                     "SELECT p.ID FROM {$wpdb->posts} p 
                     LEFT JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id AND pm.meta_key = 'smof_offloaded'

@@ -50,7 +50,7 @@ class GeneralSettings
 		try {
 			return $this->cloudProviderFactory::create($provider_key);
 		} catch (\Exception $e) {
-			error_log('SMOF Error: ' . $e->getMessage());
+			smof_log('SMOF Error: ' . $e->getMessage());
 			return null;
 		}
 	}
@@ -635,7 +635,7 @@ class GeneralSettings
 			}
 		} catch (\Exception $e) {
 			// Log error and update check time
-			error_log('Adoovy Media Offload Connection Error: ' . $e->getMessage());
+			smof_log('Adoovy Media Offload Connection Error: ' . $e->getMessage());
 			update_option('smof_last_connection_check', $current_time);
 
 			$response_data['message'] = sprintf(

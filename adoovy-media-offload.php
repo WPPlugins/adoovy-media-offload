@@ -2,7 +2,7 @@
 /*
  * Plugin Name:       Adoovy Media Offload
  * Description:       A premium cloud media offloading suite — automatically move your WordPress media library to Amazon S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi and MinIO. Developed by Adoovy.
- * Version:           4.5.1
+ * Version:           4.5.3
  * Requires at least: 5.6
  * Requires PHP:      8.2
  * Author:            Adoovy
@@ -134,6 +134,7 @@ if (!class_exists('SMOF')) {
 			global $wpdb;
 			$like_a = $wpdb->esc_like('advmo_') . '%';
 			$like_b = $wpdb->esc_like('_advmo_') . '%';
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time import of settings from the original plugin.
 			$wpdb->query($wpdb->prepare(
 				"INSERT INTO {$wpdb->postmeta} (post_id, meta_key, meta_value)
 				 SELECT o.post_id, REPLACE(o.meta_key, 'advmo', 'smof'), o.meta_value
@@ -340,7 +341,9 @@ if (!class_exists('SMOF')) {
 					}
 				} catch (\Exception $e) {
 					// Silently fail if handler cannot be retrieved
-					error_log('SMOF: Error removing cron schedule filter during deactivation: ' . $e->getMessage());
+					if (function_exists('smof_log')) {
+						smof_log('SMOF: Error removing cron schedule filter during deactivation: ' . $e->getMessage());
+					}
 				}
 			}
 
@@ -350,7 +353,7 @@ if (!class_exists('SMOF')) {
 		public function define($name, $value = true)
 		{
 			if (!defined($name)) {
-				define($name, $value);
+				define($name, $value); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.VariableConstantNameFound -- Callers pass SMOF_-prefixed names only.
 			}
 		}
 

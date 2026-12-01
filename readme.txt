@@ -4,7 +4,7 @@ Tags: offload, s3, cloudflare r2, media library, cdn
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 4.5.1
+Stable tag: 4.5.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -242,6 +242,14 @@ Licensed under GPL v2 or later: https://www.gnu.org/licenses/gpl-2.0.html
 
 == Changelog ==
 
+= 4.5.3 =
+* Tweak: further code-quality cleanups following a Plugin Check review.
+
+= 4.5.2 =
+* Fix: translation placeholders are now ordered, and CSV error export output is handled safely, as reported by Plugin Check.
+* Tweak: debug messages are written to the PHP error log only when WP_DEBUG is enabled.
+* Tweak: stricter input handling for the single-image offload request and the EWWW table lookup.
+
 = 4.5.1 =
 * Tweak: simplified the footer text on the plugin's admin pages.
 * Tested up to WordPress 7.2.
@@ -456,6 +464,12 @@ Licensed under GPL v2 or later: https://www.gnu.org/licenses/gpl-2.0.html
 - Initial release.
 
 == Upgrade Notice ==
+
+= 4.5.3 =
+Code-quality cleanups.
+
+= 4.5.2 =
+Code-quality and security hardening following a Plugin Check review.
 
 = 4.5.1 =
 Minor footer tweak and compatibility update for WordPress 7.2.

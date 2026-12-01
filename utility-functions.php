@@ -52,12 +52,10 @@ if (!function_exists('smof_normalize_url')) {
 		}
 
 		// If validation fails, log a warning and return empty string
-		if (defined('WP_DEBUG') && WP_DEBUG) {
-			error_log(sprintf(
-				'SMOF Warning: Invalid URL "%s" was provided. Please check your wp-config.php settings.',
-				$url
-			));
-		}
+		smof_log(sprintf(
+			'SMOF Warning: Invalid URL "%s" was provided. Please check your wp-config.php settings.',
+			$url
+		));
 
 		return '';
 	}
@@ -114,6 +112,21 @@ if (!function_exists('smof_is_settings_page')) {
  *
  * @return string
  */
+/**
+ * Write a debug message to the PHP error log, only when WP_DEBUG is enabled.
+ *
+ * @param mixed $message Message to log.
+ * @return void
+ */
+if (!function_exists('smof_log')) {
+	function smof_log($message): void
+	{
+		if (defined('WP_DEBUG') && WP_DEBUG) {
+			error_log(is_scalar($message) ? (string) $message : wp_json_encode($message)); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Only runs when WP_DEBUG is on.
+		}
+	}
+}
+
 /**
  * Generate copyright and support text
  *

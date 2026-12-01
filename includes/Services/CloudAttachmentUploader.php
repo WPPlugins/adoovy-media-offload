@@ -79,7 +79,7 @@ class CloudAttachmentUploader
                 foreach ($metadata_sizes as $size => $data) {
                     $pattern = '/\-e[0-9]+(?=\-)/';
                     if (!preg_match($pattern, $data['file'])) {
-                        error_log("{$data['file']} is not a valid size file name.");
+                        smof_log("{$data['file']} is not a valid size file name.");
                         continue;
                     }
                     $file = get_attached_file($attachment_id, true);
@@ -200,7 +200,7 @@ class CloudAttachmentUploader
                             continue;
                         }
                     } else {
-                        error_log("Adoovy Media Offload: Regenerated thumbnail file not found: {$thumbnail_file}");
+                        smof_log("Adoovy Media Offload: Regenerated thumbnail file not found: {$thumbnail_file}");
                     }
                 }
             }
@@ -225,7 +225,7 @@ class CloudAttachmentUploader
                         // Continue with other files even if one fails
                     }
                 } else {
-                    error_log("Adoovy Media Offload: Root source file not found: {$source_path}");
+                    smof_log("Adoovy Media Offload: Root source file not found: {$source_path}");
                 }
             }
         }
@@ -560,7 +560,7 @@ class CloudAttachmentUploader
         $original_file = get_attached_file($attachment_id, true);
 
         if (!file_exists($original_file)) {
-            error_log("Adoovy Media Offload: Original file not found for deletion: $original_file");
+            smof_log("Adoovy Media Offload: Original file not found for deletion: $original_file");
             return false;
         }
 

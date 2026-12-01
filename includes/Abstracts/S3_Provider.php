@@ -88,7 +88,7 @@ abstract class S3_Provider
 			$result = $client->putObject($params);
 			return $client->getObjectUrl($this->getBucket(), $key);
 		} catch (\Exception $e) {
-			error_log("Adoovy Media Offload: Error uploading file to S3: {$e->getMessage()}");
+			smof_log("Adoovy Media Offload: Error uploading file to S3: {$e->getMessage()}");
 			return false;
 		}
 	}
@@ -132,7 +132,7 @@ abstract class S3_Provider
 			]);
 			return true;
 		} catch (\Exception $e) {
-			error_log("Adoovy Media Offload: Error checking connection to S3: {$e->getMessage()}");
+			smof_log("Adoovy Media Offload: Error checking connection to S3: {$e->getMessage()}");
 			return false;
 		}
 	}
@@ -293,7 +293,7 @@ abstract class S3_Provider
 		// Add informational note about wp-config.php
 		$info_note = sprintf(
 			/* translators: 1: the word "Note:" in bold, 2: the file name wp-config.php */
-			esc_html__('%s You can configure credentials here or define them in %s for enhanced security. Constants defined in wp-config.php will take priority and disable these fields.', 'adoovy-media-offload'),
+			esc_html__('%1$s You can configure credentials here or define them in %2$s for enhanced security. Constants defined in wp-config.php will take priority and disable these fields.', 'adoovy-media-offload'),
 			"<strong>" . esc_html__('Note:', 'adoovy-media-offload') . "</strong>",
 			"<code>wp-config.php</code>"
 		);
@@ -346,7 +346,7 @@ abstract class S3_Provider
 			$keys = $this->collectAttachmentKeys((int) $attachment_id);
 			return $this->deleteS3Objects($keys);
 		} catch (\Exception $e) {
-			error_log("Adoovy Media Offload: Error deleting file from S3: {$e->getMessage()}");
+			smof_log("Adoovy Media Offload: Error deleting file from S3: {$e->getMessage()}");
 			return false;
 		}
 	}
@@ -484,19 +484,19 @@ abstract class S3_Provider
 				$errors = is_array($result_arr) && isset($result_arr['Errors']) ? $result_arr['Errors'] : [];
 				if (!empty($errors)) {
 					$all_ok = false;
-					error_log('Adoovy Media Offload: S3 deleteObjects returned errors: ' . wp_json_encode($errors));
+					smof_log('Adoovy Media Offload: S3 deleteObjects returned errors: ' . wp_json_encode($errors));
 				}
 			} catch (\Exception $e) {
 				// If batch deletion fails (e.g., provider limitation), fall back to per-object deletes.
 				$all_ok = false;
-				error_log('Adoovy Media Offload: S3 deleteObjects failed, falling back to single deletes. Error: ' . $e->getMessage());
+				smof_log('Adoovy Media Offload: S3 deleteObjects failed, falling back to single deletes. Error: ' . $e->getMessage());
 
 				foreach ($chunk as $key) {
 					try {
 						$this->deleteS3Object($key);
 					} catch (\Exception $inner) {
 						$all_ok = false;
-						error_log('Adoovy Media Offload: S3 deleteObject failed for key "' . $key . '": ' . $inner->getMessage());
+						smof_log('Adoovy Media Offload: S3 deleteObject failed for key "' . $key . '": ' . $inner->getMessage());
 					}
 				}
 			}

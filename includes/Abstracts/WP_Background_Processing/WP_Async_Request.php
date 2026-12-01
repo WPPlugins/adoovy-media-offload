@@ -6,6 +6,8 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly.
 }
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hook names are built from the queue identifier, which starts with the plugin prefix (smof_).
+
 /**
  * WP Async Request
  *
@@ -170,7 +172,7 @@ abstract class WP_Async_Request
             'blocking'  => false,
             'body'      => $this->data,
             'cookies'   => $cookies,
-            'sslverify' => apply_filters('https_local_ssl_verify', false), // Local requests, fine to pass false.
+            'sslverify' => apply_filters('https_local_ssl_verify', false), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core filter; local requests, fine to pass false.
         );
 
         /**

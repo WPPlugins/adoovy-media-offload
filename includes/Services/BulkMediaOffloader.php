@@ -27,13 +27,13 @@ class BulkMediaOffloader extends WP_Background_Process
     {
         try {
             // Log the start of processing
-            error_log("SMOF: Processing attachment ID {$item}");
+            smof_log("SMOF: Processing attachment ID {$item}");
 
             // $item is the attachment ID
             $result = $this->cloudAttachmentUploader->uploadAttachment($item);
 
             // Log the result
-            error_log("SMOF: Processed attachment ID {$item}, result: " . ($result ? 'success' : 'failed'));
+            smof_log("SMOF: Processed attachment ID {$item}, result: " . ($result ? 'success' : 'failed'));
 
             // Update the processed count
             $this->update_processed_count($result);
@@ -41,7 +41,7 @@ class BulkMediaOffloader extends WP_Background_Process
             return false;
         } catch (\Exception $e) {
             // Log the error
-            error_log("SMOF Bulk Offload Error (ID: {$item}): " . $e->getMessage());
+            smof_log("SMOF Bulk Offload Error (ID: {$item}): " . $e->getMessage());
 
             // Mark as processed with error
             $this->update_processed_count(false);

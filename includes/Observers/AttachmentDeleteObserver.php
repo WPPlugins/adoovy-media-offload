@@ -88,7 +88,7 @@ class AttachmentDeleteObserver  implements ObserverInterface
             "The file may remain in cloud storage due to an error. " .
             "Please try again or contact support if the issue persists.";
 
-        error_log($log_message);
+        smof_log($log_message);
         
         // Persist a short-lived notice for the current user instead of hard-stopping the request.
         $user_id = get_current_user_id();

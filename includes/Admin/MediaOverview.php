@@ -269,11 +269,12 @@ class MediaOverview
                 $errors = get_post_meta($attachment_id, 'smof_error_log', true);
                 $errors_string = is_array($errors) ? implode("; \n", $errors) : $errors;
 
-                echo $this->build_csv_line(array( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSV download, not HTML output.
+                $csv_line = $this->build_csv_line(array(
                     $attachment_id,
                     $attachment->post_title,
                     $errors_string
                 ));
+                echo $csv_line; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSV download, not HTML output.
             }
 
             exit;

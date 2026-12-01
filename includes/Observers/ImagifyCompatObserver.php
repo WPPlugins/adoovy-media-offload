@@ -94,7 +94,7 @@ class ImagifyCompatObserver implements ObserverInterface
 
         // Never delete local files if cloud re-upload was not fully successful.
         if (!$standard_uploaded || !$nextgen_uploaded) {
-            error_log("SMOF Imagify Compat: Skipping local deletion for attachment {$media_id} - cloud upload incomplete");
+            smof_log("SMOF Imagify Compat: Skipping local deletion for attachment {$media_id} - cloud upload incomplete");
             return;
         }
 
@@ -354,6 +354,7 @@ class ImagifyCompatObserver implements ObserverInterface
 
         global $wpdb;
 
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Lookup by attached file path; no WordPress API exists for this.
         $post_id = (int) $wpdb->get_var(
             $wpdb->prepare(
                 "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_value = %s",
@@ -411,7 +412,7 @@ class ImagifyCompatObserver implements ObserverInterface
                 }
             } catch (\Exception $e) {
                 $all_uploaded = false;
-                error_log("SMOF Imagify Compat: Error uploading {$base_file}: " . $e->getMessage());
+                smof_log("SMOF Imagify Compat: Error uploading {$base_file}: " . $e->getMessage());
             }
         }
 
@@ -428,7 +429,7 @@ class ImagifyCompatObserver implements ObserverInterface
                         }
                     } catch (\Exception $e) {
                         $all_uploaded = false;
-                        error_log("SMOF Imagify Compat: Error uploading {$size_file}: " . $e->getMessage());
+                        smof_log("SMOF Imagify Compat: Error uploading {$size_file}: " . $e->getMessage());
                     }
                 }
             }
@@ -444,7 +445,7 @@ class ImagifyCompatObserver implements ObserverInterface
                     }
                 } catch (\Exception $e) {
                     $all_uploaded = false;
-                    error_log("SMOF Imagify Compat: Error uploading {$original_image}: " . $e->getMessage());
+                    smof_log("SMOF Imagify Compat: Error uploading {$original_image}: " . $e->getMessage());
                 }
             }
         }
@@ -517,7 +518,7 @@ class ImagifyCompatObserver implements ObserverInterface
                 }
             } catch (\Exception $e) {
                 $all_uploaded = false;
-                error_log("SMOF Imagify Compat: Error uploading {$nextgen_path}: " . $e->getMessage());
+                smof_log("SMOF Imagify Compat: Error uploading {$nextgen_path}: " . $e->getMessage());
             }
         }
 
