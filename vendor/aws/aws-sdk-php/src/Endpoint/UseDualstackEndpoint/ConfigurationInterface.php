@@ -2,7 +2,6 @@
 
 namespace SMOFVendor\Aws\Endpoint\UseDualstackEndpoint;
 
-/** @internal */
 interface ConfigurationInterface
 {
     /**

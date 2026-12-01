@@ -2,8 +2,9 @@
 
 namespace SMOFVendor\Aws\Credentials;
 
+use SMOFVendor\Aws\Arn\Arn;
 use SMOFVendor\Aws\Exception\CredentialsException;
-use SMOFVendor\GuzzleHttp\Exception\ConnectException;
+use SMOFVendor\Aws\Handler\HttpHandlerError;
 use SMOFVendor\GuzzleHttp\Exception\GuzzleException;
 use SMOFVendor\GuzzleHttp\Psr7\Request;
 use SMOFVendor\GuzzleHttp\Promise;
@@ -12,7 +13,6 @@ use SMOFVendor\Psr\Http\Message\ResponseInterface;
 /**
  * Credential provider that fetches container credentials with GET request.
  * container environment variables are used in constructing request URI.
- * @internal
  */
 class EcsCredentialProvider
 {
@@ -35,19 +35,31 @@ class EcsCredentialProvider
     private $retries;
     /** @var int */
     private $attempts;
+    /** @var string[] */
+    private $retryableExceptions;
+    /** @var int[] */
+    private $retryableErrorCodes;
     /**
      *  The constructor accepts following options:
      *  - timeout: (optional) Connection timeout, in seconds, default 1.0
      *  - retries: Optional number of retries to be attempted, default 3.
      *  - client: An EcsClient to make request from
+     *  - retryable_exceptions: Optional array of additional exception class
+     *    names that should be retried. Connection errors are always retried,
+     *    regardless of this option.
+     *  - retryable_error_codes: Optional array of HTTP status codes that
+     *    should be retried. Defaults to an empty array.
      *
      * @param array $config Configuration options
      */
     public function __construct(array $config = [])
     {
-        $this->timeout = (float) isset($config['timeout']) ? $config['timeout'] : (\getenv(self::ENV_TIMEOUT) ?: self::DEFAULT_ENV_TIMEOUT);
-        $this->retries = (int) isset($config['retries']) ? $config['retries'] : ((int) \getenv(self::ENV_RETRIES) ?: self::DEFAULT_ENV_RETRIES);
+        $timeout = $config['timeout'] ?? (getenv(self::ENV_TIMEOUT) ?: self::DEFAULT_ENV_TIMEOUT);
+        $this->timeout = is_string($timeout) && is_numeric($timeout) ? (float) $timeout : $timeout;
+        $this->retries = (int) isset($config['retries']) ? $config['retries'] : ((int) getenv(self::ENV_RETRIES) ?: self::DEFAULT_ENV_RETRIES);
         $this->client = $config['client'] ?? \SMOFVendor\Aws\default_http_handler();
+        $this->retryableExceptions = $config['retryable_exceptions'] ?? [];
+        $this->retryableErrorCodes = $config['retryable_error_codes'] ?? [];
     }
     /**
      * Load container credentials.
@@ -66,22 +78,31 @@ class EcsCredentialProvider
                 $headers = $this->getHeadersForAuthToken();
                 $credentials = null;
                 while ($credentials === null) {
-                    $credentials = (yield $client($request, ['timeout' => $this->timeout, 'proxy' => '', 'headers' => $headers])->then(function (ResponseInterface $response) {
+                    $credentials = yield $client($request, ['timeout' => $this->timeout, 'proxy' => '', 'headers' => $headers])->then(function (ResponseInterface $response) {
                         $result = $this->decodeResult((string) $response->getBody());
-                        return new Credentials($result['AccessKeyId'], $result['SecretAccessKey'], $result['Token'], \strtotime($result['Expiration']), $result['AccountId'] ?? null);
-                    })->otherwise(function ($reason) {
-                        $reason = \is_array($reason) ? $reason['exception'] : $reason;
-                        $isRetryable = $reason instanceof ConnectException;
-                        if ($isRetryable && $this->attempts < $this->retries) {
-                            \sleep((int) \pow(1.2, $this->attempts));
-                        } else {
-                            $msg = $reason->getMessage();
-                            throw new CredentialsException(\sprintf('Error retrieving credentials from container metadata after attempt %d/%d (%s)', $this->attempts, $this->retries, $msg));
+                        if (!isset($result['AccountId']) && isset($result['RoleArn'])) {
+                            try {
+                                $parsedArn = new Arn($result['RoleArn']);
+                                $result['AccountId'] = $parsedArn->getAccountId();
+                            } catch (\Exception $e) {
+                                // AccountId will be null
+                            }
                         }
-                    }));
+                        return new Credentials($result['AccessKeyId'], $result['SecretAccessKey'], $result['Token'], strtotime($result['Expiration']), $result['AccountId'] ?? null, CredentialSources::ECS);
+                    })->otherwise(function ($reason) {
+                        $connectionError = is_array($reason) && !empty($reason['connection_error']);
+                        $exception = is_array($reason) ? $reason['exception'] ?? null : $reason;
+                        $isRetryable = $connectionError || $exception instanceof \Throwable && $this->isRetryable($exception);
+                        if ($isRetryable && $this->attempts < $this->retries) {
+                            sleep((int) pow(1.2, $this->attempts));
+                        } else {
+                            $msg = $exception instanceof \Throwable ? $exception->getMessage() : \SMOFVendor\Aws\describe_type($reason);
+                            throw new CredentialsException(sprintf('Error retrieving credentials from container metadata after attempt %d/%d (%s)', $this->attempts, $this->retries, $msg));
+                        }
+                    });
                     $this->attempts++;
                 }
-                (yield $credentials);
+                yield $credentials;
             });
         }
         throw new CredentialsException("Uri '{$uri}' contains an unsupported host.");
@@ -91,7 +112,7 @@ class EcsCredentialProvider
      *
      * @return int
      */
-    public function getAttempts() : int
+    public function getAttempts(): int
     {
         return $this->attempts;
     }
@@ -102,23 +123,23 @@ class EcsCredentialProvider
      */
     private function getEcsAuthToken()
     {
-        if (!empty($path = \getenv(self::ENV_AUTH_TOKEN_FILE))) {
-            $token = @\file_get_contents($path);
+        if (!empty($path = getenv(self::ENV_AUTH_TOKEN_FILE))) {
+            $token = @file_get_contents($path);
             if (\false === $token) {
-                \clearstatcache(\true, \dirname($path) . \DIRECTORY_SEPARATOR . @\readlink($path));
-                \clearstatcache(\true, \dirname($path) . \DIRECTORY_SEPARATOR . \dirname(@\readlink($path)));
-                \clearstatcache(\true, $path);
+                clearstatcache(\true, dirname($path) . \DIRECTORY_SEPARATOR . @readlink($path));
+                clearstatcache(\true, dirname($path) . \DIRECTORY_SEPARATOR . dirname(@readlink($path)));
+                clearstatcache(\true, $path);
             }
-            if (!\is_readable($path)) {
+            if (!is_readable($path)) {
                 throw new CredentialsException("Failed to read authorization token from '{$path}': no such file or directory.");
             }
-            $token = @\file_get_contents($path);
+            $token = @file_get_contents($path);
             if (empty($token)) {
                 throw new CredentialsException("Invalid authorization token read from `{$path}`. Token file is empty!");
             }
             return $token;
         }
-        return \getenv(self::ENV_AUTH_TOKEN);
+        return getenv(self::ENV_AUTH_TOKEN);
     }
     /**
      * Provides headers for credential metadata request.
@@ -151,12 +172,12 @@ class EcsCredentialProvider
      */
     private function getEcsUri()
     {
-        $credsUri = \getenv(self::ENV_URI);
+        $credsUri = getenv(self::ENV_URI);
         if ($credsUri === \false) {
             $credsUri = $_SERVER[self::ENV_URI] ?? '';
         }
         if (empty($credsUri)) {
-            $credFullUri = \getenv(self::ENV_FULL_URI);
+            $credFullUri = getenv(self::ENV_FULL_URI);
             if ($credFullUri === \false) {
                 $credFullUri = $_SERVER[self::ENV_FULL_URI] ?? '';
             }
@@ -166,9 +187,27 @@ class EcsCredentialProvider
         }
         return self::SERVER_URI . $credsUri;
     }
+    /**
+     * Determines whether a failed request should be retried. Connection
+     * errors are always retried; the configured retryable_exceptions and
+     * retryable_error_codes are checked in addition to them.
+     */
+    private function isRetryable(\Throwable $exception): bool
+    {
+        if (HttpHandlerError::isConnectionError($exception)) {
+            return \true;
+        }
+        foreach ($this->retryableExceptions as $exceptionClass) {
+            if ($exception instanceof $exceptionClass) {
+                return \true;
+            }
+        }
+        $response = HttpHandlerError::getResponse($exception);
+        return $response !== null && in_array($response->getStatusCode(), $this->retryableErrorCodes, \true);
+    }
     private function decodeResult($response)
     {
-        $result = \json_decode($response, \true);
+        $result = json_decode($response, \true);
         if (!isset($result['AccessKeyId'])) {
             throw new CredentialsException('Unexpected container metadata credentials value');
         }
@@ -184,12 +223,12 @@ class EcsCredentialProvider
      */
     private function isCompatibleUri($uri)
     {
-        $parsed = \parse_url($uri);
+        $parsed = parse_url($uri);
         if ($parsed['scheme'] !== 'https') {
-            $host = \trim($parsed['host'], '[]');
-            $ecsHost = \parse_url(self::SERVER_URI)['host'];
+            $host = trim($parsed['host'], '[]');
+            $ecsHost = parse_url(self::SERVER_URI)['host'];
             $eksHost = self::EKS_SERVER_HOST_IPV4;
-            if ($host !== $ecsHost && $host !== $eksHost && $host !== self::EKS_SERVER_HOST_IPV6 && !CredentialsUtils::isLoopBackAddress(\gethostbyname($host))) {
+            if ($host !== $ecsHost && $host !== $eksHost && $host !== self::EKS_SERVER_HOST_IPV6 && !CredentialsUtils::isLoopBackAddress(gethostbyname($host))) {
                 return \false;
             }
         }

@@ -7,7 +7,6 @@ use SMOFVendor\Psr\Http\Message\StreamInterface;
 use SMOFVendor\Aws\Api\Parser\Exception\ParserException;
 /**
  * @inheritDoc
- * @internal
  */
 class NonSeekableStreamDecodingEventStreamIterator extends DecodingEventStreamIterator
 {
@@ -31,42 +30,69 @@ class NonSeekableStreamDecodingEventStreamIterator extends DecodingEventStreamIt
      *
      * @return array
      */
-    protected function parseEvent() : array
+    protected function parseEvent(): array
     {
         $event = [];
-        $this->hashContext = \hash_init('crc32b');
+        $this->hashContext = hash_init('crc32b');
         $prelude = $this->parsePrelude()[0];
         list($event[self::HEADERS], $numBytes) = $this->parseHeaders($prelude[self::LENGTH_HEADERS]);
         $event[self::PAYLOAD] = Psr7\Utils::streamFor($this->readAndHashBytes($prelude[self::LENGTH_TOTAL] - self::BYTES_PRELUDE - $numBytes - self::BYTES_TRAILING));
-        $calculatedCrc = \hash_final($this->hashContext, \true);
-        $messageCrc = $this->stream->read(4);
+        $calculatedCrc = hash_final($this->hashContext, \true);
+        $messageCrc = '';
+        while (strlen($messageCrc) < self::BYTES_TRAILING && !$this->stream->eof()) {
+            $chunk = $this->stream->read(self::BYTES_TRAILING - strlen($messageCrc));
+            if ($chunk === '') {
+                break;
+            }
+            $messageCrc .= $chunk;
+        }
         if ($calculatedCrc !== $messageCrc) {
             throw new ParserException('Message checksum mismatch.');
         }
         return $event;
     }
-    protected function readAndHashBytes($num) : string
+    protected function readAndHashBytes($num): string
     {
         $bytes = '';
         while (!empty($this->tempBuffer) && $num > 0) {
-            $byte = \array_shift($this->tempBuffer);
+            $byte = array_shift($this->tempBuffer);
             $bytes .= $byte;
-            $num = $num - 1;
+            $num -= 1;
         }
-        $bytes = $bytes . $this->stream->read($num);
-        \hash_update($this->hashContext, $bytes);
+        // Loop until we've read the expected number of bytes
+        while ($num > 0 && !$this->stream->eof()) {
+            $chunk = $this->stream->read($num);
+            $chunkLen = strlen($chunk);
+            $bytes .= $chunk;
+            $num -= $chunkLen;
+            if ($chunkLen === 0) {
+                break;
+                // Prevent infinite loop on unexpected EOF
+            }
+        }
+        hash_update($this->hashContext, $bytes);
         return $bytes;
     }
     // Iterator Functionality
     #[\ReturnTypeWillChange]
     public function rewind()
     {
+        $byte = $this->stream->read(1);
+        if ($byte === '' && $this->stream->eof()) {
+            $this->currentEvent = null;
+            return;
+        }
+        if ($byte !== '') {
+            $this->tempBuffer[] = $byte;
+        }
         $this->currentEvent = $this->parseEvent();
     }
     public function next()
     {
         $this->tempBuffer[] = $this->stream->read(1);
-        if ($this->valid()) {
+        if ($this->stream->eof()) {
+            $this->currentEvent = null;
+        } else {
             $this->key++;
             $this->currentEvent = $this->parseEvent();
         }
@@ -77,6 +103,6 @@ class NonSeekableStreamDecodingEventStreamIterator extends DecodingEventStreamIt
     #[\ReturnTypeWillChange]
     public function valid()
     {
-        return !$this->stream->eof();
+        return $this->currentEvent !== null;
     }
 }

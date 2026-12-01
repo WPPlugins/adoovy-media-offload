@@ -6,7 +6,6 @@ use SMOFVendor\Aws\HasMonitoringEventsTrait;
 use SMOFVendor\Aws\MonitoringEventsInterface;
 use SMOFVendor\Aws\ResponseContainerInterface;
 use SMOFVendor\Psr\Http\Message\ResponseInterface;
-/** @internal */
 class ParserException extends \RuntimeException implements MonitoringEventsInterface, ResponseContainerInterface
 {
     use HasMonitoringEventsTrait;

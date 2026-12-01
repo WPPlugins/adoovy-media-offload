@@ -6,7 +6,10 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'Smart_Media_Offload\\' => array($baseDir . '/includes'),
     'SMOFVendor\\Symfony\\Polyfill\\Mbstring\\' => array($vendorDir . '/symfony/polyfill-mbstring'),
+    'SMOFVendor\\Symfony\\Polyfill\\Ctype\\' => array($vendorDir . '/symfony/polyfill-ctype'),
+    'SMOFVendor\\Symfony\\Component\\Filesystem\\' => array($vendorDir . '/symfony/filesystem'),
     'SMOFVendor\\Psr\\Http\\Message\\' => array($vendorDir . '/psr/http-factory/src', $vendorDir . '/psr/http-message/src'),
     'SMOFVendor\\Psr\\Http\\Client\\' => array($vendorDir . '/psr/http-client/src'),
     'SMOFVendor\\JmesPath\\' => array($vendorDir . '/mtdowling/jmespath.php/src'),
@@ -14,5 +17,4 @@ return array(
     'SMOFVendor\\GuzzleHttp\\Promise\\' => array($vendorDir . '/guzzlehttp/promises/src'),
     'SMOFVendor\\GuzzleHttp\\' => array($vendorDir . '/guzzlehttp/guzzle/src'),
     'SMOFVendor\\Aws\\' => array($vendorDir . '/aws/aws-sdk-php/src'),
-    'Smart_Media_Offload\\' => array($baseDir . '/includes'),
 );

@@ -3,7 +3,6 @@
 namespace SMOFVendor\Aws\Crypto;
 
 use SMOFVendor\Psr\Http\Message\StreamInterface;
-/** @internal */
 interface AesStreamInterface extends StreamInterface
 {
     /**

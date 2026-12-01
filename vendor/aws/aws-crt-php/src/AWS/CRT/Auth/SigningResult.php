@@ -8,7 +8,6 @@ namespace SMOFVendor\AWS\CRT\Auth;
 
 use SMOFVendor\AWS\CRT\NativeResource;
 use SMOFVendor\AWS\CRT\HTTP\Request;
-/** @internal */
 class SigningResult extends NativeResource
 {
     protected function __construct($native)

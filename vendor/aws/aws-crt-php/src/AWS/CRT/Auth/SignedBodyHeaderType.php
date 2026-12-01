@@ -6,7 +6,6 @@
  */
 namespace SMOFVendor\AWS\CRT\Auth;
 
-/** @internal */
 class SignedBodyHeaderType
 {
     const NONE = 0;

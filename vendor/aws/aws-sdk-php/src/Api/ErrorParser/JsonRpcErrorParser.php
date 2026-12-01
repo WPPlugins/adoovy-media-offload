@@ -2,13 +2,13 @@
 
 namespace SMOFVendor\Aws\Api\ErrorParser;
 
+use SMOFVendor\Aws\Api\Parser\AbstractParser;
 use SMOFVendor\Aws\Api\Parser\JsonParser;
 use SMOFVendor\Aws\Api\Service;
 use SMOFVendor\Aws\CommandInterface;
 use SMOFVendor\Psr\Http\Message\ResponseInterface;
 /**
  * Parsers JSON-RPC errors.
- * @internal
  */
 class JsonRpcErrorParser extends AbstractErrorParser
 {
@@ -21,17 +21,18 @@ class JsonRpcErrorParser extends AbstractErrorParser
     }
     public function __invoke(ResponseInterface $response, ?CommandInterface $command = null)
     {
+        $response = AbstractParser::getResponseWithCachingStream($response);
         $data = $this->genericHandler($response);
         // Make the casing consistent across services.
         if ($data['parsed']) {
-            $data['parsed'] = \array_change_key_case($data['parsed']);
+            $data['parsed'] = array_change_key_case($data['parsed']);
         }
         if (isset($data['parsed']['__type'])) {
             if (!isset($data['code'])) {
-                $parts = \explode('#', $data['parsed']['__type']);
+                $parts = explode('#', $data['parsed']['__type']);
                 $data['code'] = isset($parts[1]) ? $parts[1] : $parts[0];
             }
-            $data['message'] = isset($data['parsed']['message']) ? $data['parsed']['message'] : null;
+            $data['message'] = $data['parsed']['message'] ?? null;
         }
         $this->populateShape($data, $response, $command);
         return $data;

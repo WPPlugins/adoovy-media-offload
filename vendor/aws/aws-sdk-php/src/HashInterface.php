@@ -4,7 +4,6 @@ namespace SMOFVendor\Aws;
 
 /**
  * Interface that allows implementing various incremental hashes.
- * @internal
  */
 interface HashInterface
 {

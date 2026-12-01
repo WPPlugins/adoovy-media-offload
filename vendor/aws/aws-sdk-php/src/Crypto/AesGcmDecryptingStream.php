@@ -6,8 +6,6 @@ use SMOFVendor\Aws\Exception\CryptoException;
 use SMOFVendor\GuzzleHttp\Psr7;
 use SMOFVendor\GuzzleHttp\Psr7\StreamDecoratorTrait;
 use SMOFVendor\Psr\Http\Message\StreamInterface;
-use SMOFVendor\Aws\Crypto\Polyfill\AesGcm;
-use SMOFVendor\Aws\Crypto\Polyfill\Key;
 /**
  * @internal Represents a stream of data to be gcm decrypted.
  */
@@ -61,17 +59,16 @@ class AesGcmDecryptingStream implements AesStreamInterface
     }
     public function createStream()
     {
-        if (\version_compare(\PHP_VERSION, '7.1', '<')) {
-            return Psr7\Utils::streamFor(AesGcm::decrypt((string) $this->cipherText, $this->initializationVector, new Key($this->key), $this->aad, $this->tag, $this->keySize));
-        } else {
-            $result = \openssl_decrypt((string) $this->cipherText, $this->getOpenSslName(), $this->key, \OPENSSL_RAW_DATA, $this->initializationVector, $this->tag, $this->aad);
-            if ($result === \false) {
-                throw new CryptoException('The requested object could not be' . ' decrypted due to an invalid authentication tag.');
-            }
-            return Psr7\Utils::streamFor($result);
+        if (strlen($this->tag) !== 16) {
+            throw new CryptoException('Unsupported GCM tag length; only 128-bit tags are supported.');
         }
+        $result = \openssl_decrypt((string) $this->cipherText, $this->getOpenSslName(), $this->key, \OPENSSL_RAW_DATA, $this->initializationVector, $this->tag, $this->aad);
+        if ($result === \false) {
+            throw new CryptoException('The requested object could not be ' . 'decrypted due to an invalid authentication tag.');
+        }
+        return Psr7\Utils::streamFor($result);
     }
-    public function isWritable() : bool
+    public function isWritable(): bool
     {
         return \false;
     }

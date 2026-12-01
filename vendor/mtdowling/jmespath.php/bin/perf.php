@@ -21,7 +21,6 @@ foreach (\glob($dir . '/*.json') as $file) {
     $total += runSuite($file);
 }
 echo "\nTotal time: {$total}\n";
-/** @internal */
 function runSuite($file)
 {
     $contents = \file_get_contents($file);
@@ -34,7 +33,6 @@ function runSuite($file)
     }
     return $total;
 }
-/** @internal */
 function runCase($given, $expression, $name)
 {
     $best = 99999;
@@ -50,7 +48,7 @@ function runCase($given, $expression, $name)
             $runtime = \SMOFVendor\JmesPath\Env::createRuntime();
             // Delete compiled scripts if not caching.
             if ($runtime instanceof \SMOFVendor\JmesPath\CompilerRuntime) {
-                \array_map('unlink', \glob(\sys_get_temp_dir() . '/jmespath_*.php'));
+                \array_map('unlink', \glob($runtime->getCacheDir() . '/jmespath_*.php'));
             }
         }
     }

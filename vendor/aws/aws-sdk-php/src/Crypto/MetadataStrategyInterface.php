@@ -2,7 +2,6 @@
 
 namespace SMOFVendor\Aws\Crypto;
 
-/** @internal */
 interface MetadataStrategyInterface
 {
     /**

@@ -36,8 +36,8 @@ trait EndpointRegionHelperTrait
     }
     private function isMatchingSigningRegion($arnRegion, $clientRegion, $service, PartitionEndpointProvider $provider)
     {
-        $arnRegion = \SMOFVendor\Aws\strip_fips_pseudo_regions(\strtolower($arnRegion));
-        $clientRegion = \strtolower($clientRegion);
+        $arnRegion = \SMOFVendor\Aws\strip_fips_pseudo_regions(strtolower($arnRegion));
+        $clientRegion = strtolower($clientRegion);
         if ($arnRegion === $clientRegion) {
             return \true;
         }

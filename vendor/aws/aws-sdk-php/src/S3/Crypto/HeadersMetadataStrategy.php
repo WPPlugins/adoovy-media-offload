@@ -4,7 +4,6 @@ namespace SMOFVendor\Aws\S3\Crypto;
 
 use SMOFVendor\Aws\Crypto\MetadataStrategyInterface;
 use SMOFVendor\Aws\Crypto\MetadataEnvelope;
-/** @internal */
 class HeadersMetadataStrategy implements MetadataStrategyInterface
 {
     /**

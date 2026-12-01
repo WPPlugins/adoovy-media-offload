@@ -8,7 +8,6 @@ use SMOFVendor\GuzzleHttp\Handler\CurlMultiHandler;
 use SMOFVendor\GuzzleHttp\Handler\Proxy;
 use SMOFVendor\GuzzleHttp\Handler\StreamHandler;
 use SMOFVendor\Psr\Http\Message\UriInterface;
-/** @internal */
 final class Utils
 {
     /**
@@ -19,7 +18,7 @@ final class Utils
      * @return string Returns a string containing the type of the variable and
      *                if a class is provided, the class name.
      */
-    public static function describeType($input) : string
+    public static function describeType($input): string
     {
         switch (\gettype($input)) {
             case 'object':
@@ -41,7 +40,7 @@ final class Utils
      * @param iterable $lines Header lines array of strings in the following
      *                        format: "Name: Value"
      */
-    public static function headersFromLines(iterable $lines) : array
+    public static function headersFromLines(iterable $lines): array
     {
         $headers = [];
         foreach ($lines as $line) {
@@ -72,14 +71,14 @@ final class Utils
      *
      * The returned handler is not wrapped by any default middlewares.
      *
-     * @return callable(\Psr\Http\Message\RequestInterface, array): \GuzzleHttp\Promise\PromiseInterface Returns the best handler for the given system.
+     * @return callable(\Psr\Http\Message\RequestInterface, array): Promise\PromiseInterface Returns the best handler for the given system.
      *
      * @throws \RuntimeException if no viable Handler is available.
      */
-    public static function chooseHandler() : callable
+    public static function chooseHandler(): callable
     {
         $handler = null;
-        if (\defined('CURLOPT_CUSTOMREQUEST') && \function_exists('curl_version') && \version_compare(\curl_version()['version'], '7.21.2') >= 0) {
+        if (\defined('CURLOPT_CUSTOMREQUEST') && \function_exists('curl_version') && version_compare(curl_version()['version'], '7.21.2') >= 0) {
             if (\function_exists('curl_multi_exec') && \function_exists('curl_exec')) {
                 $handler = Proxy::wrapSync(new CurlMultiHandler(), new CurlHandler());
             } elseif (\function_exists('curl_exec')) {
@@ -98,9 +97,9 @@ final class Utils
     /**
      * Get the default User-Agent string to use with Guzzle.
      */
-    public static function defaultUserAgent() : string
+    public static function defaultUserAgent(): string
     {
-        return \sprintf('GuzzleHttp/%d', ClientInterface::MAJOR_VERSION);
+        return sprintf('GuzzleHttp/%d', ClientInterface::MAJOR_VERSION);
     }
     /**
      * Returns the default cacert bundle for the current system.
@@ -117,7 +116,7 @@ final class Utils
      *
      * @deprecated Utils::defaultCaBundle will be removed in guzzlehttp/guzzle:8.0. This method is not needed in PHP 5.6+.
      */
-    public static function defaultCaBundle() : string
+    public static function defaultCaBundle(): string
     {
         static $cached = null;
         static $cafiles = [
@@ -134,8 +133,8 @@ final class Utils
             // Google app engine
             '/etc/ca-certificates.crt',
             // Windows?
-            'C:\\windows\\system32\\curl-ca-bundle.crt',
-            'C:\\windows\\curl-ca-bundle.crt',
+            'C:\windows\system32\curl-ca-bundle.crt',
+            'C:\windows\curl-ca-bundle.crt',
         ];
         if ($cached) {
             return $cached;
@@ -170,7 +169,7 @@ EOT
      * Creates an associative array of lowercase header names to the actual
      * header casing.
      */
-    public static function normalizeHeaderKeys(array $headers) : array
+    public static function normalizeHeaderKeys(array $headers): array
     {
         $result = [];
         foreach (\array_keys($headers) as $key) {
@@ -197,13 +196,12 @@ EOT
      *
      * @throws InvalidArgumentException
      */
-    public static function isHostInNoProxy(string $host, array $noProxyArray) : bool
+    public static function isHostInNoProxy(string $host, array $noProxyArray): bool
     {
         if (\strlen($host) === 0) {
             throw new InvalidArgumentException('Empty host provided');
         }
-        // Strip port if present.
-        [$host] = \explode(':', $host, 2);
+        $host = self::normalizeNoProxyHost($host, \true);
         foreach ($noProxyArray as $area) {
             // Always match on wildcards.
             if ($area === '*') {
@@ -213,6 +211,7 @@ EOT
                 // Don't match on empty values.
                 continue;
             }
+            $area = self::normalizeNoProxyHost($area, \false);
             if ($area === $host) {
                 // Exact matches.
                 return \true;
@@ -220,11 +219,31 @@ EOT
             // Special match if the area when prefixed with ".". Remove any
             // existing leading "." and add a new leading ".".
             $area = '.' . \ltrim($area, '.');
-            if (\substr($host, -\strlen($area)) === $area) {
+            if (\strpos($host, ':') === \false && \strpos($area, ':') === \false && \substr($host, -\strlen($area)) === $area) {
                 return \true;
             }
         }
         return \false;
+    }
+    private static function normalizeNoProxyHost(string $host, bool $stripPort): string
+    {
+        if ($host !== '' && $host[0] === '[') {
+            $closingBracket = \strpos($host, ']');
+            if ($closingBracket !== \false) {
+                $address = \substr($host, 1, $closingBracket - 1);
+                $tail = \substr($host, $closingBracket + 1);
+                if (($tail === '' || $stripPort && \preg_match('/^:\d+$/', $tail)) && \filter_var($address, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6)) {
+                    return \strtolower($address);
+                }
+            }
+        }
+        if (\filter_var($host, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6)) {
+            return \strtolower($host);
+        }
+        if ($stripPort) {
+            [$host] = \explode(':', $host, 2);
+        }
+        return $host;
     }
     /**
      * Wrapper for json_decode that throws when an error occurs.
@@ -243,6 +262,9 @@ EOT
      */
     public static function jsonDecode(string $json, bool $assoc = \false, int $depth = 512, int $options = 0)
     {
+        if ($depth < 1) {
+            throw new InvalidArgumentException('json_decode error: Maximum stack depth exceeded');
+        }
         $data = \json_decode($json, $assoc, $depth, $options);
         if (\JSON_ERROR_NONE !== \json_last_error()) {
             throw new InvalidArgumentException('json_decode error: ' . \json_last_error_msg());
@@ -260,7 +282,7 @@ EOT
      *
      * @see https://www.php.net/manual/en/function.json-encode.php
      */
-    public static function jsonEncode($value, int $options = 0, int $depth = 512) : string
+    public static function jsonEncode($value, int $options = 0, int $depth = 512): string
     {
         $json = \json_encode($value, $options, $depth);
         if (\JSON_ERROR_NONE !== \json_last_error()) {
@@ -277,7 +299,7 @@ EOT
      *
      * @internal
      */
-    public static function currentTime() : float
+    public static function currentTime(): float
     {
         return (float) \function_exists('hrtime') ? \hrtime(\true) / 1000000000.0 : \microtime(\true);
     }
@@ -286,24 +308,24 @@ EOT
      *
      * @internal
      */
-    public static function idnUriConvert(UriInterface $uri, int $options = 0) : UriInterface
+    public static function idnUriConvert(UriInterface $uri, int $options = 0): UriInterface
     {
         if ($uri->getHost()) {
             $asciiHost = self::idnToAsci($uri->getHost(), $options, $info);
             if ($asciiHost === \false) {
                 $errorBitSet = $info['errors'] ?? 0;
-                $errorConstants = \array_filter(\array_keys(\get_defined_constants()), static function (string $name) : bool {
-                    return \substr($name, 0, 11) === 'IDNA_ERROR_';
+                $errorConstants = array_filter(array_keys(get_defined_constants()), static function (string $name): bool {
+                    return substr($name, 0, 11) === 'IDNA_ERROR_';
                 });
                 $errors = [];
                 foreach ($errorConstants as $errorConstant) {
-                    if ($errorBitSet & \constant($errorConstant)) {
+                    if ($errorBitSet & constant($errorConstant)) {
                         $errors[] = $errorConstant;
                     }
                 }
                 $errorMessage = 'IDN conversion failed';
                 if ($errors) {
-                    $errorMessage .= ' (errors: ' . \implode(', ', $errors) . ')';
+                    $errorMessage .= ' (errors: ' . implode(', ', $errors) . ')';
                 }
                 throw new InvalidArgumentException($errorMessage);
             }
@@ -317,7 +339,7 @@ EOT
     /**
      * @internal
      */
-    public static function getenv(string $name) : ?string
+    public static function getenv(string $name): ?string
     {
         if (isset($_SERVER[$name])) {
             return (string) $_SERVER[$name];

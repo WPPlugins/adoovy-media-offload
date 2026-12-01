@@ -122,7 +122,7 @@ if (!function_exists('smof_is_settings_page')) {
 if (!function_exists('smof_get_copyright_text')) {
 	function smof_get_copyright_text(): string
 	{
-		return esc_html__('Adoovy Media Offload — developed by Adoovy. Based on Advanced Media Offloader by WP Fitter (GPL v2 or later).', 'adoovy-media-offload');
+		return esc_html__('Adoovy Media Offload — developed by Adoovy.', 'adoovy-media-offload');
 	}
 }
 

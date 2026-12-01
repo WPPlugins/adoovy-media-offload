@@ -7,7 +7,6 @@
 namespace SMOFVendor\AWS\CRT\IO;
 
 use SMOFVendor\AWS\CRT\NativeResource as NativeResource;
-/** @internal */
 final class InputStream extends NativeResource
 {
     private $stream = null;

@@ -6,7 +6,6 @@ namespace SMOFVendor\GuzzleHttp;
  * This class contains a list of built-in Guzzle request options.
  *
  * @see https://docs.guzzlephp.org/en/latest/request-options.html
- * @internal
  */
 final class RequestOptions
 {
@@ -235,7 +234,7 @@ final class RequestOptions
      */
     public const READ_TIMEOUT = 'read_timeout';
     /**
-     * version: (float) Specifies the HTTP protocol version to attempt to use.
+     * version: (string|float) Specifies the HTTP protocol version to attempt to use.
      */
     public const VERSION = 'version';
     /**

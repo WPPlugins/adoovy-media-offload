@@ -2,7 +2,6 @@
 
 namespace SMOFVendor\Aws;
 
-/** @internal */
 interface ConfigurationProviderInterface
 {
     /**

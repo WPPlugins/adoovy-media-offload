@@ -4,7 +4,6 @@ namespace SMOFVendor\Aws;
 
 /**
  * AWS command object.
- * @internal
  */
 class Command implements CommandInterface
 {
@@ -13,8 +12,10 @@ class Command implements CommandInterface
     private $name;
     /** @var HandlerList */
     private $handlerList;
-    /** @var Array */
+    /** @var array */
     private $authSchemes;
+    /** @var MetricsBuilder */
+    private $metricsBuilder;
     /**
      * Accepts an associative array of command options, including:
      *
@@ -24,7 +25,7 @@ class Command implements CommandInterface
      * @param array       $args           Arguments to pass to the command
      * @param HandlerList $list           Handler list
      */
-    public function __construct($name, array $args = [], ?HandlerList $list = null)
+    public function __construct($name, array $args = [], ?HandlerList $list = null, ?MetricsBuilder $metricsBuilder = null)
     {
         $this->name = $name;
         $this->data = $args;
@@ -35,10 +36,20 @@ class Command implements CommandInterface
         if (!isset($this->data['@context'])) {
             $this->data['@context'] = [];
         }
+        $this->metricsBuilder = $metricsBuilder ?: new MetricsBuilder();
     }
     public function __clone()
     {
         $this->handlerList = clone $this->handlerList;
+    }
+    /**
+     * Returns concise command details for debugging.
+     *
+     * @return array{name: string, data: array}
+     */
+    public function __debugInfo(): array
+    {
+        return ['name' => $this->name, 'data' => $this->data];
     }
     public function getName()
     {
@@ -46,7 +57,7 @@ class Command implements CommandInterface
     }
     public function hasParam($name)
     {
-        return \array_key_exists($name, $this->data);
+        return array_key_exists($name, $this->data);
     }
     public function getHandlerList()
     {
@@ -67,7 +78,7 @@ class Command implements CommandInterface
      */
     public function setAuthSchemes(array $authSchemes)
     {
-        \trigger_error(__METHOD__ . ' is deprecated.  Auth schemes ' . 'resolved using the service `auth` trait or via endpoint resolution ' . 'are now set in the command `@context` property.`', \E_USER_WARNING);
+        trigger_error(__METHOD__ . ' is deprecated.  Auth schemes ' . 'resolved using the service `auth` trait or via endpoint resolution ' . 'are now set in the command `@context` property.`', \E_USER_WARNING);
         $this->authSchemes = $authSchemes;
     }
     /**
@@ -82,12 +93,23 @@ class Command implements CommandInterface
      */
     public function getAuthSchemes()
     {
-        \trigger_error(__METHOD__ . ' is deprecated.  Auth schemes ' . 'resolved using the service `auth` trait or via endpoint resolution ' . 'can now be found in the command `@context` property.`', \E_USER_WARNING);
+        trigger_error(__METHOD__ . ' is deprecated.  Auth schemes ' . 'resolved using the service `auth` trait or via endpoint resolution ' . 'can now be found in the command `@context` property.`', \E_USER_WARNING);
         return $this->authSchemes ?: [];
     }
     /** @deprecated */
     public function get($name)
     {
         return $this[$name];
+    }
+    /**
+     * Returns the metrics builder instance tied up to this command.
+     *
+     * @internal
+     *
+     * @return MetricsBuilder
+     */
+    public function getMetricsBuilder(): MetricsBuilder
+    {
+        return $this->metricsBuilder;
     }
 }

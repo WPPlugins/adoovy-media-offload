@@ -3,7 +3,6 @@
 namespace SMOFVendor\Aws\Crypto\Cipher;
 
 use SMOFVendor\Aws\Exception\CryptoException;
-/** @internal */
 trait CipherBuilderTrait
 {
     /**

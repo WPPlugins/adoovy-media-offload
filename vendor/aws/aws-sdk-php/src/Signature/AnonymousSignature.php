@@ -6,7 +6,6 @@ use SMOFVendor\Aws\Credentials\CredentialsInterface;
 use SMOFVendor\Psr\Http\Message\RequestInterface;
 /**
  * Provides anonymous client access (does not sign requests).
- * @internal
  */
 class AnonymousSignature implements SignatureInterface
 {

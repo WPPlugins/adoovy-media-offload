@@ -2,12 +2,9 @@
 
 namespace SMOFVendor\Aws\Crypto;
 
-use SMOFVendor\Aws\Crypto\Polyfill\AesGcm;
-use SMOFVendor\Aws\Crypto\Polyfill\Key;
 use SMOFVendor\GuzzleHttp\Psr7;
 use SMOFVendor\GuzzleHttp\Psr7\StreamDecoratorTrait;
 use SMOFVendor\Psr\Http\Message\StreamInterface;
-use RuntimeException;
 /**
  * @internal Represents a stream of data to be gcm encrypted.
  */
@@ -74,11 +71,7 @@ class AesGcmEncryptingStream implements AesStreamInterface, AesStreamInterfaceV2
     }
     public function createStream()
     {
-        if (\version_compare(\PHP_VERSION, '7.1', '<')) {
-            return Psr7\Utils::streamFor(AesGcm::encrypt((string) $this->plaintext, $this->initializationVector, new Key($this->key), $this->aad, $this->tag, $this->keySize));
-        } else {
-            return Psr7\Utils::streamFor(\openssl_encrypt((string) $this->plaintext, $this->getOpenSslName(), $this->key, \OPENSSL_RAW_DATA, $this->initializationVector, $this->tag, $this->aad, $this->tagLength));
-        }
+        return Psr7\Utils::streamFor(\openssl_encrypt((string) $this->plaintext, $this->getOpenSslName(), $this->key, \OPENSSL_RAW_DATA, $this->initializationVector, $this->tag, $this->aad, $this->tagLength));
     }
     /**
      * @return string
@@ -87,7 +80,7 @@ class AesGcmEncryptingStream implements AesStreamInterface, AesStreamInterfaceV2
     {
         return $this->tag;
     }
-    public function isWritable() : bool
+    public function isWritable(): bool
     {
         return \false;
     }

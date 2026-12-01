@@ -3,7 +3,6 @@
 namespace SMOFVendor\Aws\EndpointV2\Rule;
 
 use SMOFVendor\Aws\EndpointV2\Ruleset\RulesetStandardLibrary;
-/** @internal */
 class TreeRule extends AbstractRule
 {
     /** @var array */

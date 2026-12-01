@@ -4,7 +4,6 @@ namespace SMOFVendor\Aws\Api;
 
 /**
  * Represents a web service API model.
- * @internal
  */
 class Service extends AbstractModel
 {
@@ -24,6 +23,8 @@ class Service extends AbstractModel
     private $waiters = null;
     /** @var boolean */
     private $modifiedModel = \false;
+    /** @var string */
+    private $protocol;
     /**
      * @param array    $definition
      * @param callable $provider
@@ -47,6 +48,7 @@ class Service extends AbstractModel
         if (isset($definition['clientContextParams'])) {
             $this->clientContextParams = $definition['clientContextParams'];
         }
+        $this->protocol = $this->selectProtocol($definition);
     }
     /**
      * Creates a request serializer for the provided API object.
@@ -59,7 +61,7 @@ class Service extends AbstractModel
      */
     public static function createSerializer(Service $api, $endpoint)
     {
-        static $mapping = ['json' => Serializer\JsonRpcSerializer::class, 'query' => Serializer\QuerySerializer::class, 'rest-json' => Serializer\RestJsonSerializer::class, 'rest-xml' => Serializer\RestXmlSerializer::class];
+        static $mapping = ['json' => Serializer\JsonRpcSerializer::class, 'query' => Serializer\QuerySerializer::class, 'rest-json' => Serializer\RestJsonSerializer::class, 'rest-xml' => Serializer\RestXmlSerializer::class, 'smithy-rpc-v2-cbor' => Serializer\RpcV2CborSerializer::class];
         $proto = $api->getProtocol();
         if (isset($mapping[$proto])) {
             return new $mapping[$proto]($api, $endpoint);
@@ -81,7 +83,7 @@ class Service extends AbstractModel
      */
     public static function createErrorParser($protocol, ?Service $api = null)
     {
-        static $mapping = ['json' => ErrorParser\JsonRpcErrorParser::class, 'query' => ErrorParser\XmlErrorParser::class, 'rest-json' => ErrorParser\RestJsonErrorParser::class, 'rest-xml' => ErrorParser\XmlErrorParser::class, 'ec2' => ErrorParser\XmlErrorParser::class];
+        static $mapping = ['json' => ErrorParser\JsonRpcErrorParser::class, 'query' => ErrorParser\XmlErrorParser::class, 'rest-json' => ErrorParser\RestJsonErrorParser::class, 'rest-xml' => ErrorParser\XmlErrorParser::class, 'ec2' => ErrorParser\XmlErrorParser::class, 'smithy-rpc-v2-cbor' => ErrorParser\RpcV2CborErrorParser::class];
         if (isset($mapping[$protocol])) {
             return new $mapping[$protocol]($api);
         }
@@ -96,7 +98,7 @@ class Service extends AbstractModel
      */
     public static function createParser(Service $api)
     {
-        static $mapping = ['json' => Parser\JsonRpcParser::class, 'query' => Parser\QueryParser::class, 'rest-json' => Parser\RestJsonParser::class, 'rest-xml' => Parser\RestXmlParser::class];
+        static $mapping = ['json' => Parser\JsonRpcParser::class, 'query' => Parser\QueryParser::class, 'rest-json' => Parser\RestJsonParser::class, 'rest-xml' => Parser\RestXmlParser::class, 'smithy-rpc-v2-cbor' => Parser\RpcV2CborParser::class];
         $proto = $api->getProtocol();
         if (isset($mapping[$proto])) {
             return new $mapping[$proto]($api);
@@ -178,7 +180,7 @@ class Service extends AbstractModel
      */
     public function getProtocol()
     {
-        return $this->definition['metadata']['protocol'];
+        return $this->protocol;
     }
     /**
      * Get the uid string used by the service
@@ -214,8 +216,6 @@ class Service extends AbstractModel
             if (!isset($this->definition['operations'][$name])) {
                 throw new \InvalidArgumentException("Unknown operation: {$name}");
             }
-            $this->operations[$name] = new Operation($this->definition['operations'][$name], $this->shapeMap);
-        } elseif ($this->modifiedModel) {
             $this->operations[$name] = new Operation($this->definition['operations'][$name], $this->shapeMap);
         }
         return $this->operations[$name];
@@ -277,7 +277,7 @@ class Service extends AbstractModel
     public function getPaginators()
     {
         if (!isset($this->paginators)) {
-            $res = \call_user_func($this->apiProvider, 'paginator', $this->serviceName, $this->apiVersion);
+            $res = call_user_func($this->apiProvider, 'paginator', $this->serviceName, $this->apiVersion);
             $this->paginators = isset($res['pagination']) ? $res['pagination'] : [];
         }
         return $this->paginators;
@@ -320,7 +320,7 @@ class Service extends AbstractModel
     public function getWaiters()
     {
         if (!isset($this->waiters)) {
-            $res = \call_user_func($this->apiProvider, 'waiter', $this->serviceName, $this->apiVersion);
+            $res = call_user_func($this->apiProvider, 'waiter', $this->serviceName, $this->apiVersion);
             $this->waiters = isset($res['waiters']) ? $res['waiters'] : [];
         }
         return $this->waiters;
@@ -400,7 +400,15 @@ class Service extends AbstractModel
     {
         $this->definition = $definition;
         $this->shapeMap = new ShapeMap($definition['shapes']);
+        $this->operations = [];
         $this->modifiedModel = \true;
+    }
+    /**
+     * @return void
+     */
+    protected function clearResolvedModelCache()
+    {
+        $this->operations = [];
     }
     /**
      * Denotes whether or not a service's definition has
@@ -413,5 +421,26 @@ class Service extends AbstractModel
     public function isModifiedModel()
     {
         return $this->modifiedModel;
+    }
+    /**
+     * Accepts a list of protocols derived from the service model.
+     * Returns the highest priority compatible auth scheme if the `protocols` trait is present.
+     * Otherwise, returns the value of the `protocol` field, if set, or null.
+     *
+     * @param array $definition
+     *
+     * @return string|null
+     */
+    private function selectProtocol(array $definition): string|null
+    {
+        $modeledProtocols = $definition['metadata']['protocols'] ?? null;
+        if (!empty($modeledProtocols)) {
+            foreach (SupportedProtocols::cases() as $protocol) {
+                if (in_array($protocol->value, $modeledProtocols)) {
+                    return $protocol->value;
+                }
+            }
+        }
+        return $definition['metadata']['protocol'] ?? null;
     }
 }

@@ -16,7 +16,6 @@ use SMOFVendor\Psr\Http\Message\RequestInterface;
  * **curl** key of the provided request options.
  *
  * @final
- * @internal
  */
 class CurlMultiHandler
 {
@@ -51,6 +50,14 @@ class CurlMultiHandler
     /** @var resource|\CurlMultiHandle */
     private $_mh;
     /**
+     * @var bool
+     */
+    private $executingMulti = \false;
+    /**
+     * @var array<int, EasyHandle>
+     */
+    private $deferredCancels = [];
+    /**
      * This handler accepts the following options:
      *
      * - handle_factory: An optional factory  used to create curl handles
@@ -65,7 +72,7 @@ class CurlMultiHandler
         if (isset($options['select_timeout'])) {
             $this->selectTimeout = $options['select_timeout'];
         } elseif ($selectTimeout = Utils::getenv('GUZZLE_CURL_SELECT_TIMEOUT')) {
-            @\trigger_error('Since guzzlehttp/guzzle 7.2.0: Using environment variable GUZZLE_CURL_SELECT_TIMEOUT is deprecated. Use option "select_timeout" instead.', \E_USER_DEPRECATED);
+            @trigger_error('Since guzzlehttp/guzzle 7.2.0: Using environment variable GUZZLE_CURL_SELECT_TIMEOUT is deprecated. Use option "select_timeout" instead.', \E_USER_DEPRECATED);
             $this->selectTimeout = (int) $selectTimeout;
         } else {
             $this->selectTimeout = 1;
@@ -95,7 +102,7 @@ class CurlMultiHandler
         $this->_mh = $multiHandle;
         foreach ($this->options as $option => $value) {
             // A warning is raised in case of a wrong option.
-            \curl_multi_setopt($this->_mh, $option, $value);
+            curl_multi_setopt($this->_mh, $option, $value);
         }
         return $this->_mh;
     }
@@ -106,11 +113,11 @@ class CurlMultiHandler
             unset($this->_mh);
         }
     }
-    public function __invoke(RequestInterface $request, array $options) : PromiseInterface
+    public function __invoke(RequestInterface $request, array $options): PromiseInterface
     {
         $easy = $this->factory->create($request, $options);
         $id = (int) $easy->handle;
-        $promise = new Promise([$this, 'execute'], function () use($id) {
+        $promise = new Promise([$this, 'execute'], function () use ($id) {
             return $this->cancel($id);
         });
         $this->addRequest(['easy' => $easy, 'deferred' => $promise]);
@@ -119,7 +126,7 @@ class CurlMultiHandler
     /**
      * Ticks the curl event loop.
      */
-    public function tick() : void
+    public function tick(): void
     {
         // Add any delayed handles if needed.
         if ($this->delays) {
@@ -140,18 +147,34 @@ class CurlMultiHandler
             // See: https://bugs.php.net/bug.php?id=61141
             \usleep(250);
         }
-        while (\curl_multi_exec($this->_mh, $this->active) === \CURLM_CALL_MULTI_PERFORM) {
+        do {
+            $this->executingMulti = \true;
+            try {
+                $exec = \curl_multi_exec($this->_mh, $this->active);
+            } finally {
+                $this->executingMulti = \false;
+                $this->cleanupDeferredCancels();
+            }
             // Prevent busy looping for slow HTTP requests.
-            \curl_multi_select($this->_mh, $this->selectTimeout);
-        }
+            if ($exec === \CURLM_CALL_MULTI_PERFORM) {
+                \curl_multi_select($this->_mh, $this->selectTimeout);
+            }
+        } while ($exec === \CURLM_CALL_MULTI_PERFORM);
         $this->processMessages();
     }
     /**
      * Runs \curl_multi_exec() inside the event loop, to prevent busy looping
      */
-    private function tickInQueue() : void
+    private function tickInQueue(): void
     {
-        if (\curl_multi_exec($this->_mh, $this->active) === \CURLM_CALL_MULTI_PERFORM) {
+        $this->executingMulti = \true;
+        try {
+            $exec = \curl_multi_exec($this->_mh, $this->active);
+        } finally {
+            $this->executingMulti = \false;
+            $this->cleanupDeferredCancels();
+        }
+        if ($exec === \CURLM_CALL_MULTI_PERFORM) {
             \curl_multi_select($this->_mh, 0);
             P\Utils::queue()->add(Closure::fromCallable([$this, 'tickInQueue']));
         }
@@ -159,7 +182,7 @@ class CurlMultiHandler
     /**
      * Runs until all outstanding connections have completed.
      */
-    public function execute() : void
+    public function execute(): void
     {
         $queue = P\Utils::queue();
         while ($this->handles || !$queue->isEmpty()) {
@@ -170,7 +193,7 @@ class CurlMultiHandler
             $this->tick();
         }
     }
-    private function addRequest(array $entry) : void
+    private function addRequest(array $entry): void
     {
         $easy = $entry['easy'];
         $id = (int) $easy->handle;
@@ -188,26 +211,54 @@ class CurlMultiHandler
      *
      * @return bool True on success, false on failure.
      */
-    private function cancel($id) : bool
+    private function cancel($id): bool
     {
-        if (!\is_int($id)) {
+        if (!is_int($id)) {
             trigger_deprecation('guzzlehttp/guzzle', '7.4', 'Not passing an integer to %s::%s() is deprecated and will cause an error in 8.0.', __CLASS__, __FUNCTION__);
         }
         // Cannot cancel if it has been processed.
         if (!isset($this->handles[$id])) {
             return \false;
         }
-        $handle = $this->handles[$id]['easy']->handle;
+        $easy = $this->handles[$id]['easy'];
         unset($this->delays[$id], $this->handles[$id]);
-        \curl_multi_remove_handle($this->_mh, $handle);
-        \curl_close($handle);
+        if ($this->executingMulti) {
+            $this->deferredCancels[$id] = $easy;
+            return \true;
+        }
+        $this->cleanupCancelledHandle($easy);
         return \true;
     }
-    private function processMessages() : void
+    private function cleanupDeferredCancels(): void
+    {
+        if ($this->deferredCancels === []) {
+            return;
+        }
+        $entries = $this->deferredCancels;
+        $this->deferredCancels = [];
+        foreach ($entries as $easy) {
+            $this->cleanupCancelledHandle($easy);
+        }
+    }
+    private function cleanupCancelledHandle(EasyHandle $easy): void
+    {
+        $handle = $easy->handle;
+        \curl_multi_remove_handle($this->_mh, $handle);
+        if (\PHP_VERSION_ID < 80000) {
+            \curl_close($handle);
+        }
+    }
+    private function processMessages(): void
     {
         while ($done = \curl_multi_info_read($this->_mh)) {
             if ($done['msg'] !== \CURLMSG_DONE) {
                 // if it's not done, then it would be premature to remove the handle. ref https://github.com/guzzle/guzzle/pull/2892#issuecomment-945150216
+                continue;
+            }
+            if (!isset($done['handle'])) {
+                // Work around a PHP issue where cancelled transfers may omit the handle.
+                // Remove this once we no longer support PHP versions before the fix in
+                // https://github.com/php/php-src/pull/16302.
                 continue;
             }
             $id = (int) $done['handle'];
@@ -219,10 +270,16 @@ class CurlMultiHandler
             $entry = $this->handles[$id];
             unset($this->handles[$id], $this->delays[$id]);
             $entry['easy']->errno = $done['result'];
-            $entry['deferred']->resolve(CurlFactory::finish($this, $entry['easy'], $this->factory));
+            try {
+                $result = CurlFactory::finish($this, $entry['easy'], $this->factory);
+            } catch (\Throwable $e) {
+                $entry['deferred']->reject($e);
+                continue;
+            }
+            $entry['deferred']->resolve($result);
         }
     }
-    private function timeToNext() : int
+    private function timeToNext(): int
     {
         $currentTime = Utils::currentTime();
         $nextTime = \PHP_INT_MAX;

@@ -6,7 +6,7 @@
 		}
 	},
 	"require": {
-		"aws/aws-sdk-php": "^3.331.0"
+		"aws/aws-sdk-php": "^3.404.0"
 	},
 	"extra": {
 		"aws/aws-sdk-php": [
@@ -14,34 +14,13 @@
 		]
 	},
 	"scripts": {
-		"package": [
-			"composer scope-release",
-			"cd .. && zip -r adoovy-media-offload.zip adoovy-media-offload -x 'adoovy-media-offload/.git/*' -x 'adoovy-media-offload/.gitignore' -x 'adoovy-media-offload/.github/*' -x 'adoovy-media-offload/composer.lock' -x 'adoovy-media-offload/*.md' -x 'adoovy-media-offload/.phpcs.xml' -x 'adoovy-media-offload/.editorconfig' -x 'adoovy-media-offload/scoper.inc.php' -x 'adoovy-media-offload/docs/*'"
-		],
-		"pre-autoload-dump": "Aws\\Script\\Composer\\Composer::removeUnusedServices",
-		"scope-release": [
-			"rm -rf vendor",
-			"composer install --no-dev --optimize-autoloader --prefer-dist",
-			"~/.composer/vendor/bin/php-scoper add-prefix",
-			"rm -rf vendor",
-			"mv build/vendor vendor",
-			"rm -rf build",
-			"composer dump-autoload --classmap-authoritative"
-		],
-		"scope-dev": [
-			"rm -rf vendor",
-			"composer install",
-			"~/.composer/vendor/bin/php-scoper add-prefix",
-			"rm -rf vendor",
-			"mv build/vendor vendor",
-			"rm -rf build",
-			"composer dump-autoload --classmap-authoritative"
-		]
+		"pre-autoload-dump": "Aws\\Script\\Composer\\Composer::removeUnusedServices"
 	},
 	"require-dev": {},
 	"config": {
-		"allow-plugins": {
-			"dealerdirect/phpcodesniffer-composer-installer": true
+		"autoloader-suffix": "AdoovyMediaOffload",
+		"platform": {
+			"php": "8.2.0"
 		}
 	}
 }

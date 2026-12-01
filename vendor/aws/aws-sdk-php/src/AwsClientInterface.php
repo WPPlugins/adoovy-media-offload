@@ -6,7 +6,6 @@ use SMOFVendor\Psr\Http\Message\UriInterface;
 use SMOFVendor\GuzzleHttp\Promise\PromiseInterface;
 /**
  * Represents an AWS client.
- * @internal
  */
 interface AwsClientInterface
 {

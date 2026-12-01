@@ -4,7 +4,6 @@ namespace SMOFVendor\Aws\Api;
 
 /**
  * Represents a map shape.
- * @internal
  */
 class MapShape extends Shape
 {
@@ -40,5 +39,13 @@ class MapShape extends Shape
             $this->key = isset($this->definition['key']) ? Shape::create($this->definition['key'], $this->shapeMap) : new Shape(['type' => 'string'], $this->shapeMap);
         }
         return $this->key;
+    }
+    /**
+     * @return void
+     */
+    protected function clearResolvedModelCache()
+    {
+        $this->value = null;
+        $this->key = null;
     }
 }

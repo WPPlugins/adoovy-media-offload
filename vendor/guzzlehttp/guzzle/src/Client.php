@@ -12,7 +12,6 @@ use SMOFVendor\Psr\Http\Message\ResponseInterface;
 use SMOFVendor\Psr\Http\Message\UriInterface;
 /**
  * @final
- * @internal
  */
 class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInterface
 {
@@ -80,15 +79,18 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
         }
         $uri = $args[0];
         $opts = $args[1] ?? [];
-        return \substr($method, -5) === 'Async' ? $this->requestAsync(\substr($method, 0, -5), $uri, $opts) : $this->request($method, $uri, $opts);
+        $isAsync = \substr($method, -5) === 'Async';
+        $method = $isAsync ? \substr($method, 0, -5) : $method;
+        $method = \strtoupper($method);
+        return $isAsync ? $this->requestAsync($method, $uri, $opts) : $this->request($method, $uri, $opts);
     }
     /**
      * Asynchronously send an HTTP request.
      *
      * @param array $options Request options to apply to the given
-     *                       request and to the transfer. See \GuzzleHttp\RequestOptions.
+     *                       request and to the transfer. See {@see RequestOptions}.
      */
-    public function sendAsync(RequestInterface $request, array $options = []) : PromiseInterface
+    public function sendAsync(RequestInterface $request, array $options = []): PromiseInterface
     {
         // Merge the base URI into the request URI if needed.
         $options = $this->prepareDefaults($options);
@@ -98,11 +100,11 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
      * Send an HTTP request.
      *
      * @param array $options Request options to apply to the given
-     *                       request and to the transfer. See \GuzzleHttp\RequestOptions.
+     *                       request and to the transfer. See {@see RequestOptions}.
      *
      * @throws GuzzleException
      */
-    public function send(RequestInterface $request, array $options = []) : ResponseInterface
+    public function send(RequestInterface $request, array $options = []): ResponseInterface
     {
         $options[RequestOptions::SYNCHRONOUS] = \true;
         return $this->sendAsync($request, $options)->wait();
@@ -112,7 +114,7 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
      *
      * {@inheritDoc}
      */
-    public function sendRequest(RequestInterface $request) : ResponseInterface
+    public function sendRequest(RequestInterface $request): ResponseInterface
     {
         $options[RequestOptions::SYNCHRONOUS] = \true;
         $options[RequestOptions::ALLOW_REDIRECTS] = \false;
@@ -129,15 +131,15 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
      *
      * @param string              $method  HTTP method
      * @param string|UriInterface $uri     URI object or string.
-     * @param array               $options Request options to apply. See \GuzzleHttp\RequestOptions.
+     * @param array               $options Request options to apply. See {@see RequestOptions}.
      */
-    public function requestAsync(string $method, $uri = '', array $options = []) : PromiseInterface
+    public function requestAsync(string $method, $uri = '', array $options = []): PromiseInterface
     {
         $options = $this->prepareDefaults($options);
         // Remove request modifying parameter because it can be done up-front.
         $headers = $options['headers'] ?? [];
         $body = $options['body'] ?? null;
-        $version = $options['version'] ?? '1.1';
+        $version = self::normalizeProtocolVersion($options['version'] ?? '1.1');
         // Merge the URI into the base URI.
         $uri = $this->buildUri(Psr7\Utils::uriFor($uri), $options);
         if (\is_array($body)) {
@@ -157,11 +159,11 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
      *
      * @param string              $method  HTTP method.
      * @param string|UriInterface $uri     URI object or string.
-     * @param array               $options Request options to apply. See \GuzzleHttp\RequestOptions.
+     * @param array               $options Request options to apply. See {@see RequestOptions}.
      *
      * @throws GuzzleException
      */
-    public function request(string $method, $uri = '', array $options = []) : ResponseInterface
+    public function request(string $method, $uri = '', array $options = []): ResponseInterface
     {
         $options[RequestOptions::SYNCHRONOUS] = \true;
         return $this->requestAsync($method, $uri, $options)->wait();
@@ -183,7 +185,7 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
     {
         return $option === null ? $this->config : $this->config[$option] ?? null;
     }
-    private function buildUri(UriInterface $uri, array $config) : UriInterface
+    private function buildUri(UriInterface $uri, array $config): UriInterface
     {
         if (isset($config['base_uri'])) {
             $uri = Psr7\UriResolver::resolve(Psr7\Utils::uriFor($config['base_uri']), $uri);
@@ -197,14 +199,14 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
     /**
      * Configures the default options for a client.
      */
-    private function configureDefaults(array $config) : void
+    private function configureDefaults(array $config): void
     {
         $defaults = ['allow_redirects' => RedirectMiddleware::$defaultSettings, 'http_errors' => \true, 'decode_content' => \true, 'verify' => \true, 'cookies' => \false, 'idn_conversion' => \false];
         // Use the standard Linux HTTP_PROXY and HTTPS_PROXY if set.
         // We can only trust the HTTP_PROXY environment variable in a CLI
         // process due to the fact that PHP has no reliable mechanism to
         // get environment variables that start with "HTTP_".
-        if (\PHP_SAPI === 'cli' && ($proxy = Utils::getenv('HTTP_PROXY'))) {
+        if (\PHP_SAPI === 'cli' && $proxy = Utils::getenv('HTTP_PROXY')) {
             $defaults['proxy']['http'] = $proxy;
         }
         if ($proxy = Utils::getenv('HTTPS_PROXY')) {
@@ -236,7 +238,7 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
      *
      * @param array $options Options to modify by reference
      */
-    private function prepareDefaults(array $options) : array
+    private function prepareDefaults(array $options): array
     {
         $defaults = $this->config;
         if (!empty($defaults['headers'])) {
@@ -271,11 +273,14 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
      * The URI of the request is not modified and the request options are used
      * as-is without merging in default options.
      *
-     * @param array $options See \GuzzleHttp\RequestOptions.
+     * @param array $options See {@see RequestOptions}.
      */
-    private function transfer(RequestInterface $request, array $options) : PromiseInterface
+    private function transfer(RequestInterface $request, array $options): PromiseInterface
     {
         $request = $this->applyOptions($request, $options);
+        if ('' === $request->getProtocolVersion()) {
+            $request = Psr7\Utils::modifyRequest($request, ['version' => '1.1']);
+        }
         /** @var HandlerStack $handler */
         $handler = $options['handler'];
         try {
@@ -287,11 +292,11 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
     /**
      * Applies the array of request options to a request.
      */
-    private function applyOptions(RequestInterface $request, array &$options) : RequestInterface
+    private function applyOptions(RequestInterface $request, array &$options): RequestInterface
     {
         $modify = ['set_headers' => []];
         if (isset($options['headers'])) {
-            if (\array_keys($options['headers']) === \range(0, \count($options['headers']) - 1)) {
+            if (array_keys($options['headers']) === range(0, count($options['headers']) - 1)) {
                 throw new InvalidArgumentException('The headers array must have header name as keys.');
             }
             $modify['set_headers'] = $options['headers'];
@@ -321,7 +326,7 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
         if (!empty($options['decode_content']) && $options['decode_content'] !== \true) {
             // Ensure that we don't have the header in different case and set the new value.
             $options['_conditional'] = Psr7\Utils::caselessRemove(['Accept-Encoding'], $options['_conditional']);
-            $modify['set_headers']['Accept-Encoding'] = $options['decode_content'];
+            $modify['set_headers']['Accept-Encoding'] = (string) $options['decode_content'];
         }
         if (isset($options['body'])) {
             if (\is_array($options['body'])) {
@@ -369,7 +374,7 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
             }
         }
         if (isset($options['version'])) {
-            $modify['version'] = $options['version'];
+            $modify['version'] = self::normalizeProtocolVersion($options['version']);
         }
         $request = Psr7\Utils::modifyRequest($request, $modify);
         if ($request->getBody() instanceof Psr7\MultipartStream) {
@@ -394,9 +399,19 @@ class Client implements ClientInterface, \SMOFVendor\Psr\Http\Client\ClientInter
         return $request;
     }
     /**
+     * @param string|float $version
+     */
+    private static function normalizeProtocolVersion($version): string
+    {
+        if ('' === $version) {
+            return '1.1';
+        }
+        return \is_float($version) ? \number_format($version, 1, '.', '') : (string) $version;
+    }
+    /**
      * Return an InvalidArgumentException with pre-set message.
      */
-    private function invalidBody() : InvalidArgumentException
+    private function invalidBody(): InvalidArgumentException
     {
         return new InvalidArgumentException('Passing in the "body" request ' . 'option as an array to send a request is not supported. ' . 'Please use the "form_params" request option to send a ' . 'application/x-www-form-urlencoded request, or the "multipart" ' . 'request option to send a multipart/form-data request.');
     }

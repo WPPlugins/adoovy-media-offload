@@ -3,7 +3,6 @@
 namespace SMOFVendor\Aws;
 
 use SMOFVendor\Psr\Http\Message\ResponseInterface;
-/** @internal */
 interface ResponseContainerInterface
 {
     /**

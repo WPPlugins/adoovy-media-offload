@@ -4,7 +4,6 @@ namespace SMOFVendor\JmesPath;
 
 /**
  * Syntax errors raise this exception that gives context
- * @internal
  */
 class SyntaxErrorException extends \InvalidArgumentException
 {
@@ -15,12 +14,17 @@ class SyntaxErrorException extends \InvalidArgumentException
      */
     public function __construct($expectedTypesOrMessage, array $token, $expression)
     {
-        $message = \sprintf("Syntax error at character %d\n", \max($token['pos'], 0)) . $expression . "\n" . \str_repeat(' ', \max($token['pos'], 0)) . "^\n";
-        $message .= !\is_array($expectedTypesOrMessage) ? $expectedTypesOrMessage : $this->createTokenMessage($token, $expectedTypesOrMessage);
+        $token += ['pos' => mb_strlen($expression, 'UTF-8'), 'value' => null];
+        $message = sprintf("Syntax error at character %d\n", max($token['pos'], 0)) . $expression . "\n" . str_repeat(' ', max($token['pos'], 0)) . "^\n";
+        $message .= !is_array($expectedTypesOrMessage) ? $expectedTypesOrMessage : $this->createTokenMessage($token, $expectedTypesOrMessage);
         parent::__construct($message);
     }
     private function createTokenMessage(array $token, array $valid)
     {
-        return \sprintf('Expected one of the following: %s; found %s "%s"', \implode(', ', \array_keys($valid)), $token['type'], $token['value']);
+        $value = $token['value'];
+        if ($token['type'] === Lexer::T_LITERAL && !is_string($value) && !is_numeric($value)) {
+            $value = json_encode($value);
+        }
+        return sprintf('Expected one of the following: %s; found %s "%s"', implode(', ', array_keys($valid)), $token['type'], $value);
     }
 }

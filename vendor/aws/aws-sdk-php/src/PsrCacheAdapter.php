@@ -3,7 +3,6 @@
 namespace SMOFVendor\Aws;
 
 use SMOFVendor\Psr\Cache\CacheItemPoolInterface;
-/** @internal */
 class PsrCacheAdapter implements CacheInterface
 {
     /** @var CacheItemPoolInterface */

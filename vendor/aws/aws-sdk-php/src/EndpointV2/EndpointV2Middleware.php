@@ -6,8 +6,10 @@ use SMOFVendor\Aws\Api\Operation;
 use SMOFVendor\Aws\Api\Service;
 use SMOFVendor\Aws\Auth\Exception\UnresolvedAuthSchemeException;
 use SMOFVendor\Aws\CommandInterface;
+use SMOFVendor\Aws\MetricsBuilder;
 use Closure;
 use SMOFVendor\GuzzleHttp\Promise\Promise;
+use SMOFVendor\Aws\EndpointV2\Ruleset\RulesetEndpoint;
 use function SMOFVendor\JmesPath\search;
 /**
  * Handles endpoint rule evaluation and endpoint resolution.
@@ -42,9 +44,9 @@ class EndpointV2Middleware
      *
      * @return Closure
      */
-    public static function wrap(EndpointProviderV2 $endpointProvider, Service $api, array $args, callable $credentialProvider) : Closure
+    public static function wrap(EndpointProviderV2 $endpointProvider, Service $api, array $args, callable $credentialProvider): Closure
     {
-        return function (callable $handler) use($endpointProvider, $api, $args, $credentialProvider) {
+        return function (callable $handler) use ($endpointProvider, $api, $args, $credentialProvider) {
             return new self($handler, $endpointProvider, $api, $args, $credentialProvider);
         };
     }
@@ -74,6 +76,7 @@ class EndpointV2Middleware
         $commandArgs = $command->toArray();
         $providerArgs = $this->resolveArgs($commandArgs, $operation);
         $endpoint = $this->endpointProvider->resolveEndpoint($providerArgs);
+        $this->appendEndpointMetrics($providerArgs, $endpoint, $command);
         if (!empty($authSchemes = $endpoint->getProperty('authSchemes'))) {
             $this->applyAuthScheme($authSchemes, $command);
         }
@@ -88,9 +91,9 @@ class EndpointV2Middleware
      *
      * @return array
      */
-    private function resolveArgs(array $commandArgs, Operation $operation) : array
+    private function resolveArgs(array $commandArgs, Operation $operation): array
     {
-        $rulesetParams = $this->endpointProvider->getRuleset()->getParameters();
+        $rulesetParams = $this->endpointProvider->getActiveParameters();
         if (isset($rulesetParams[self::ACCOUNT_ID_PARAM]) && isset($rulesetParams[self::ACCOUNT_ID_ENDPOINT_MODE_PARAM])) {
             $this->clientArgs[self::ACCOUNT_ID_PARAM] = $this->resolveAccountId();
         }
@@ -98,7 +101,7 @@ class EndpointV2Middleware
         $staticContextParams = $this->bindStaticContextParams($operation->getStaticContextParams());
         $contextParams = $this->bindContextParams($commandArgs, $operation->getContextParams());
         $operationContextParams = $this->bindOperationContextParams($commandArgs, $operation->getOperationContextParams());
-        return \array_merge($this->clientArgs, $operationContextParams, $contextParams, $staticContextParams, $endpointCommandArgs);
+        return array_merge($this->clientArgs, $operationContextParams, $contextParams, $staticContextParams, $endpointCommandArgs);
     }
     /**
      * Compares Ruleset parameters against Command arguments
@@ -109,7 +112,7 @@ class EndpointV2Middleware
      * @param array $commandArgs
      * @return array
      */
-    private function filterEndpointCommandArgs(array $rulesetParams, array $commandArgs) : array
+    private function filterEndpointCommandArgs(array $rulesetParams, array $commandArgs): array
     {
         $endpointMiddlewareOpts = ['@use_dual_stack_endpoint' => 'UseDualStack', '@use_accelerate_endpoint' => 'Accelerate', '@use_path_style_endpoint' => 'ForcePathStyle'];
         $filteredArgs = [];
@@ -137,7 +140,7 @@ class EndpointV2Middleware
      *
      * @return array
      */
-    private function bindStaticContextParams($staticContextParams) : array
+    private function bindStaticContextParams($staticContextParams): array
     {
         $scopedParams = [];
         foreach ($staticContextParams as $paramName => $paramValue) {
@@ -154,7 +157,7 @@ class EndpointV2Middleware
      *
      * @return array
      */
-    private function bindContextParams(array $commandArgs, array $contextParams) : array
+    private function bindContextParams(array $commandArgs, array $contextParams): array
     {
         $scopedParams = [];
         foreach ($contextParams as $name => $spec) {
@@ -173,7 +176,7 @@ class EndpointV2Middleware
      *
      * @return array
      */
-    private function bindOperationContextParams(array $commandArgs, array $operationContextParams) : array
+    private function bindOperationContextParams(array $commandArgs, array $operationContextParams): array
     {
         $scopedParams = [];
         foreach ($operationContextParams as $name => $spec) {
@@ -192,7 +195,7 @@ class EndpointV2Middleware
      *
      * @return void
      */
-    private function applyAuthScheme(array $authSchemes, CommandInterface $command) : void
+    private function applyAuthScheme(array $authSchemes, CommandInterface $command): void
     {
         $authScheme = $this->resolveAuthScheme($authSchemes);
         $command['@context']['signature_version'] = $authScheme['version'];
@@ -213,7 +216,7 @@ class EndpointV2Middleware
      *
      * @return array
      */
-    private function resolveAuthScheme(array $authSchemes) : array
+    private function resolveAuthScheme(array $authSchemes): array
     {
         $invalidAuthSchemes = [];
         foreach ($authSchemes as $authScheme) {
@@ -222,8 +225,8 @@ class EndpointV2Middleware
             }
             $invalidAuthSchemes[$authScheme['name']] = \false;
         }
-        $invalidAuthSchemesString = '`' . \implode('`, `', \array_keys($invalidAuthSchemes)) . '`';
-        $validAuthSchemesString = '`' . \implode('`, `', \array_keys(\array_diff_key(self::$validAuthSchemes, $invalidAuthSchemes))) . '`';
+        $invalidAuthSchemesString = '`' . implode('`, `', array_keys($invalidAuthSchemes)) . '`';
+        $validAuthSchemesString = '`' . implode('`, `', array_keys(array_diff_key(self::$validAuthSchemes, $invalidAuthSchemes))) . '`';
         throw new UnresolvedAuthSchemeException("This operation requests {$invalidAuthSchemesString}" . " auth schemes, but the client currently supports {$validAuthSchemesString}.");
     }
     /**
@@ -233,7 +236,7 @@ class EndpointV2Middleware
      * @param array $authScheme
      * @return array
      */
-    private function normalizeAuthScheme(array $authScheme) : array
+    private function normalizeAuthScheme(array $authScheme): array
     {
         /*
              sigv4a will contain a regionSet property. which is guaranteed to be `*`
@@ -251,11 +254,11 @@ class EndpointV2Middleware
         $normalizedAuthScheme['signingRegionSet'] = $authScheme['signingRegionSet'] ?? null;
         return $normalizedAuthScheme;
     }
-    private function isValidAuthScheme($signatureVersion) : bool
+    private function isValidAuthScheme($signatureVersion): bool
     {
         if (isset(self::$validAuthSchemes[$signatureVersion])) {
             if ($signatureVersion === 'sigv4a') {
-                return \extension_loaded('awscrt');
+                return extension_loaded('awscrt');
             }
             return \true;
         }
@@ -268,16 +271,29 @@ class EndpointV2Middleware
      *
      * @return null|string
      */
-    private function resolveAccountId() : ?string
+    private function resolveAccountId(): ?string
     {
         if (isset($this->clientArgs[self::ACCOUNT_ID_ENDPOINT_MODE_PARAM]) && $this->clientArgs[self::ACCOUNT_ID_ENDPOINT_MODE_PARAM] === 'disabled') {
             return null;
         }
-        if (\is_null($this->credentialProvider)) {
+        if (is_null($this->credentialProvider)) {
             return null;
         }
         $identityProviderFn = $this->credentialProvider;
         $identity = $identityProviderFn()->wait();
         return $identity->getAccountId();
+    }
+    private function appendEndpointMetrics(array $providerArgs, RulesetEndpoint $endpoint, CommandInterface $command): void
+    {
+        // Resolved AccountId Metric
+        if (!empty($providerArgs[self::ACCOUNT_ID_PARAM])) {
+            $command->getMetricsBuilder()->append(MetricsBuilder::RESOLVED_ACCOUNT_ID);
+        }
+        // AccountIdMode Metric
+        if (!empty($providerArgs[self::ACCOUNT_ID_ENDPOINT_MODE_PARAM])) {
+            $command->getMetricsBuilder()->identifyMetricByValueAndAppend('account_id_endpoint_mode', $providerArgs[self::ACCOUNT_ID_ENDPOINT_MODE_PARAM]);
+        }
+        // AccountId Endpoint Metric
+        $command->getMetricsBuilder()->identifyMetricByValueAndAppend('account_id_endpoint', $endpoint->getUrl());
     }
 }

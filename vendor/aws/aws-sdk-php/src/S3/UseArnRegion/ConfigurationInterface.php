@@ -2,7 +2,6 @@
 
 namespace SMOFVendor\Aws\S3\UseArnRegion;
 
-/** @internal */
 interface ConfigurationInterface
 {
     /**

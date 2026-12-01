@@ -9,7 +9,6 @@ use SMOFVendor\GuzzleHttp\Promise\PromiseInterface;
 /**
  * Credential provider that provides credentials via assuming a role
  * More Information, see: http://docs.aws.amazon.com/aws-sdk-php/v3/api/api-sts-2011-06-15.html#assumerole
- * @internal
  */
 class AssumeRoleCredentialProvider
 {
@@ -46,8 +45,8 @@ class AssumeRoleCredentialProvider
     {
         $client = $this->client;
         return $client->assumeRoleAsync($this->assumeRoleParams)->then(function (Result $result) {
-            return $this->client->createCredentials($result);
-        })->otherwise(function (\RuntimeException $exception) {
+            return $this->client->createCredentials($result, CredentialSources::STS_ASSUME_ROLE);
+        })->otherwise(function (\Throwable $exception) {
             throw new CredentialsException("Error in retrieving assume role credentials.", 0, $exception);
         });
     }

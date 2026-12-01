@@ -17,7 +17,7 @@ final class HeaderProcessor
      *
      * @throws \RuntimeException
      */
-    public static function parseHeaders(array $headers) : array
+    public static function parseHeaders(array $headers): array
     {
         if ($headers === []) {
             throw new \RuntimeException('Expected a non-empty array of header data');
@@ -30,6 +30,11 @@ final class HeaderProcessor
         $status = $parts[1] ?? null;
         if ($status === null) {
             throw new \RuntimeException('HTTP status code missing from header data');
+        }
+        foreach ($headers as $header) {
+            if (\strpos($header, ':') === \false) {
+                throw new \RuntimeException('HTTP header line is invalid');
+            }
         }
         return [$version, (int) $status, $parts[2] ?? null, Utils::headersFromLines($headers)];
     }

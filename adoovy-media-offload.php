@@ -2,9 +2,9 @@
 /*
  * Plugin Name:       Adoovy Media Offload
  * Description:       A premium cloud media offloading suite — automatically move your WordPress media library to Amazon S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi and MinIO. Developed by Adoovy.
- * Version:           4.5.0
+ * Version:           4.5.1
  * Requires at least: 5.6
- * Requires PHP:      8.1
+ * Requires PHP:      8.2
  * Author:            Adoovy
  * Author URI:        https://www.adoovy.com/
  * License:           GPLv2 or later

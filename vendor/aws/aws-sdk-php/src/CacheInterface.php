@@ -4,7 +4,6 @@ namespace SMOFVendor\Aws;
 
 /**
  * Represents a simple cache interface.
- * @internal
  */
 interface CacheInterface
 {

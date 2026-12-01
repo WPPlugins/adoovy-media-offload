@@ -16,7 +16,6 @@ use SMOFVendor\GuzzleHttp\Psr7\Uri;
 use SMOFVendor\Psr\Http\Message\RequestInterface;
 /**
  * Default AWS client implementation
- * @internal
  */
 class AwsClient implements AwsClientInterface
 {
@@ -187,6 +186,13 @@ class AwsClient implements AwsClientInterface
      *   signature version to use with a service (e.g., v4). Note that
      *   per/operation signature version MAY override this requested signature
      *   version.
+     * - transport_sharing: (string) Set to a transport sharing mode ("none",
+     *   "handler_prefer", "handler_require", "persistent_prefer", or
+     *   "persistent_require") to enable connection sharing on the default
+     *   HTTP handler. The "*_prefer" modes degrade gracefully when the
+     *   installed version of Guzzle or the runtime cannot honor them, and
+     *   the "*_require" modes throw. This option only applies when the SDK
+     *   creates the default HTTP handler.
      * - use_aws_shared_config_files: (bool, default=bool(true)) Set to false to
      *   disable checking for shared config file in '~/.aws/config' and
      *   '~/.aws/credentials'.  This will override the AWS_CONFIG_FILE
@@ -255,14 +261,17 @@ class AwsClient implements AwsClientInterface
         if ($this->isUseEndpointV2()) {
             $this->addEndpointV2Middleware();
         }
-        $this->addAuthSelectionMiddleware();
-        if (!\is_null($this->api->getMetadata('awsQueryCompatible'))) {
+        $this->addAuthSelectionMiddleware($config['config']);
+        if (!is_null($this->api->getMetadata('awsQueryCompatible'))) {
             $this->addQueryCompatibleInputMiddleware($this->api);
             $this->addQueryModeHeader();
         }
         if (isset($args['with_resolved'])) {
             $args['with_resolved']($config);
         }
+        $this->addUserAgentMiddleware($config);
+        $this->addEventStreamHttpFlagMiddleware();
+        $this->addDefaultSocketTimeoutMiddleware();
     }
     public function getHandlerList()
     {
@@ -275,6 +284,11 @@ class AwsClient implements AwsClientInterface
     public function getCredentials()
     {
         $fn = $this->credentialProvider;
+        return $fn();
+    }
+    public function getToken()
+    {
+        $fn = $this->tokenProvider;
         return $fn();
     }
     public function getEndpoint()
@@ -293,7 +307,7 @@ class AwsClient implements AwsClientInterface
     {
         // Fail fast if the command cannot be found in the description.
         if (!isset($this->getApi()['operations'][$name])) {
-            $name = \ucfirst($name);
+            $name = ucfirst($name);
             if (!isset($this->getApi()['operations'][$name])) {
                 throw new \InvalidArgumentException("Operation not found: {$name}");
             }
@@ -338,7 +352,7 @@ class AwsClient implements AwsClientInterface
      *
      * @return callable
      */
-    public final function getSignatureProvider()
+    final public function getSignatureProvider()
     {
         return $this->signatureProvider;
     }
@@ -350,12 +364,12 @@ class AwsClient implements AwsClientInterface
      */
     private function parseClass()
     {
-        $klass = \get_class($this);
+        $klass = get_class($this);
         if ($klass === __CLASS__) {
             return ['', AwsException::class];
         }
-        $service = \substr($klass, \strrpos($klass, '\\') + 1, -6);
-        return [\strtolower($service), "Aws\\{$service}\\Exception\\{$service}Exception"];
+        $service = substr($klass, strrpos($klass, '\\') + 1, -6);
+        return [strtolower($service), "Aws\\{$service}\\Exception\\{$service}Exception"];
     }
     private function addEndpointParameterMiddleware($args)
     {
@@ -384,18 +398,18 @@ class AwsClient implements AwsClientInterface
         } else {
             $configuredSignatureVersion = \false;
         }
-        $resolver = static function (CommandInterface $c) use($api, $provider, $name, $region, $signatureVersion, $configuredSignatureVersion, $signingRegionSet) {
+        $resolver = static function (CommandInterface $command) use ($api, $provider, $name, $region, $signatureVersion, $configuredSignatureVersion, $signingRegionSet) {
             if (!$configuredSignatureVersion) {
-                if (!empty($c['@context']['signing_region'])) {
-                    $region = $c['@context']['signing_region'];
+                if (!empty($command['@context']['signing_region'])) {
+                    $region = $command['@context']['signing_region'];
                 }
-                if (!empty($c['@context']['signing_service'])) {
-                    $name = $c['@context']['signing_service'];
+                if (!empty($command['@context']['signing_service'])) {
+                    $name = $command['@context']['signing_service'];
                 }
-                if (!empty($c['@context']['signature_version'])) {
-                    $signatureVersion = $c['@context']['signature_version'];
+                if (!empty($command['@context']['signature_version'])) {
+                    $signatureVersion = $command['@context']['signature_version'];
                 }
-                $authType = $api->getOperation($c->getName())['authtype'];
+                $authType = $api->getOperation($command->getName())['authtype'];
                 switch ($authType) {
                     case 'none':
                         $signatureVersion = 'anonymous';
@@ -409,9 +423,11 @@ class AwsClient implements AwsClientInterface
                 }
             }
             if ($signatureVersion === 'v4a') {
-                $commandSigningRegionSet = !empty($c['@context']['signing_region_set']) ? \implode(', ', $c['@context']['signing_region_set']) : null;
+                $commandSigningRegionSet = !empty($command['@context']['signing_region_set']) ? implode(', ', $command['@context']['signing_region_set']) : null;
                 $region = $signingRegionSet ?? $commandSigningRegionSet ?? $region;
             }
+            // Capture signature metric
+            $command->getMetricsBuilder()->identifyMetricByValueAndAppend('signature', $signatureVersion);
             return SignatureProvider::resolve($provider, $signatureVersion, $name, $region);
         };
         $this->handlerList->appendSign(Middleware::signer($this->credentialProvider, $resolver, $this->tokenProvider, $this->getConfig()), 'signer');
@@ -428,11 +444,11 @@ class AwsClient implements AwsClientInterface
         $list = $this->getHandlerList();
         $list->appendValidate(QueryCompatibleInputMiddleware::wrap($api), 'query-compatible-input');
     }
-    private function addQueryModeHeader() : void
+    private function addQueryModeHeader(): void
     {
         $list = $this->getHandlerList();
-        $list->appendBuild(Middleware::mapRequest(function (RequestInterface $r) {
-            return $r->withHeader('x-amzn-query-mode', \true);
+        $list->appendBuild(Middleware::mapRequest(static function (RequestInterface $r) {
+            return $r->withHeader('x-amzn-query-mode', "true");
         }), 'x-amzn-query-mode-header');
     }
     private function addInvocationId()
@@ -443,14 +459,18 @@ class AwsClient implements AwsClientInterface
     private function loadAliases($file = null)
     {
         if (!isset($this->aliases)) {
-            if (\is_null($file)) {
+            if (is_null($file)) {
                 $file = __DIR__ . '/data/aliases.json';
             }
             $aliases = \SMOFVendor\Aws\load_compiled_json($file);
             $serviceId = $this->api->getServiceId();
             $version = $this->getApi()->getApiVersion();
-            if (!empty($aliases['operations'][$serviceId][$version])) {
-                $this->aliases = \array_flip($aliases['operations'][$serviceId][$version]);
+            $serviceAliases = null;
+            if (!is_null($serviceId) && isset($aliases['operations'][$serviceId])) {
+                $serviceAliases = $aliases['operations'][$serviceId];
+            }
+            if ($serviceAliases && isset($serviceAliases[$version])) {
+                $this->aliases = array_flip($serviceAliases[$version]);
             }
         }
     }
@@ -465,16 +485,105 @@ class AwsClient implements AwsClientInterface
         // originating in supported Lambda runtimes
         $this->handlerList->appendBuild(Middleware::recursionDetection(), 'recursion-detection');
     }
-    private function addAuthSelectionMiddleware()
+    private function addAuthSelectionMiddleware(array $args)
     {
         $list = $this->getHandlerList();
-        $list->prependBuild(AuthSelectionMiddleware::wrap($this->authSchemeResolver, $this->getApi()), 'auth-selection');
+        $list->prependBuild(AuthSelectionMiddleware::wrap($this->authSchemeResolver, $this->getApi(), $args['auth_scheme_preference'] ?? null), 'auth-selection');
     }
     private function addEndpointV2Middleware()
     {
         $list = $this->getHandlerList();
         $endpointArgs = $this->getEndpointProviderArgs();
         $list->prependBuild(EndpointV2Middleware::wrap($this->endpointProvider, $this->getApi(), $endpointArgs, $this->credentialProvider), 'endpoint-resolution');
+    }
+    /**
+     * Appends the user agent middleware.
+     * This middleware MUST be appended after the
+     * signature middleware `addSignatureMiddleware`,
+     * so that metrics around signatures are properly
+     * captured.
+     *
+     * @param $args
+     * @return void
+     */
+    private function addUserAgentMiddleware($args)
+    {
+        $this->getHandlerList()->appendSign(UserAgentMiddleware::wrap($args), 'user-agent');
+    }
+    /**
+     * Enables streaming the response by using the stream flag.
+     *
+     * @return void
+     */
+    private function addEventStreamHttpFlagMiddleware(): void
+    {
+        $api = $this->getApi();
+        $this->getHandlerList()->appendInit(static function (callable $handler) use ($api) {
+            return static function (CommandInterface $command, $request = null) use ($handler, $api) {
+                $operation = $api->getOperation($command->getName());
+                $output = $operation->getOutput();
+                foreach ($output->getMembers() as $memberProps) {
+                    if (!empty($memberProps['eventstream'])) {
+                        $command['@http']['stream'] = \true;
+                        break;
+                    }
+                }
+                return $handler($command, $request);
+            };
+        }, 'event-streaming-flag-middleware');
+    }
+    /**
+     * Attaches a default socket (inactivity) timeout, resolved per-service and
+     * gated by an opt-in env var, via cURL's LOW_SPEED options.
+     *
+     * cURL-only by design: the LOW_SPEED options are a libcurl primitive. On
+     * the stream-wrapper transport (an environment without ext-curl) there is
+     * no equivalent rolling-inactivity primitive, so nothing is attached and
+     * that path remains uncovered.
+     *
+     * @return void
+     */
+    private function addDefaultSocketTimeoutMiddleware(): void
+    {
+        if (!extension_loaded('curl')) {
+            return;
+        }
+        // Resolve the tier key defensively: getServiceId() does an unguarded
+        // array access and emits an undefined-index notice on the handful of
+        // older models missing the key, whereas getMetadata() returns null.
+        $serviceId = $this->api->getMetadata('serviceId');
+        if (!is_string($serviceId) || $serviceId === '') {
+            return;
+        }
+        $timeoutSeconds = SocketTimeout\Configuration::resolve($serviceId);
+        if ($timeoutSeconds === null) {
+            // Gate off, or the service is fully exempt.
+            return;
+        }
+        // All-or-nothing: if the caller already set EITHER low-speed key, the
+        // SDK sets NEITHER, so a caller who touches one key owns both and never
+        // gets a mixed pair. This differs from the single-key += merge used
+        // elsewhere (e.g. LambdaClient's TCP_KEEPALIVE): those set one option,
+        // where a partial merge is harmless. This sets a pair that only means
+        // anything together, so the pair is guarded as a unit. Do not simplify
+        // to +=.
+        //
+        // LOW_SPEED_LIMIT is a fixed 1 byte/sec floor for every service, which
+        // turns cURL's throughput monitor into a pure inactivity timer -- it
+        // trips only on genuine silence, never on a slow-but-progressing
+        // transfer. The per-service tier lives entirely in LOW_SPEED_TIME. The
+        // single window covers both the read and the write mandate, since
+        // libcurl watches both directions.
+        $this->handlerList->appendInit(Middleware::mapCommand(static function (CommandInterface $cmd) use ($timeoutSeconds) {
+            $curl = $cmd['@http']['curl'] ?? [];
+            $callerOwnsLowSpeed = array_key_exists(\CURLOPT_LOW_SPEED_LIMIT, $curl) || array_key_exists(\CURLOPT_LOW_SPEED_TIME, $curl);
+            if (!$callerOwnsLowSpeed) {
+                $curl[\CURLOPT_LOW_SPEED_LIMIT] = 1;
+                $curl[\CURLOPT_LOW_SPEED_TIME] = $timeoutSeconds;
+                $cmd['@http']['curl'] = $curl;
+            }
+            return $cmd;
+        }), 'default_socket_timeout');
     }
     /**
      * Retrieves client context param definition from service model,
@@ -545,24 +654,15 @@ class AwsClient implements AwsClientInterface
     {
         $normalizedBuiltIns = [];
         foreach ($this->clientBuiltIns as $name => $value) {
-            $normalizedName = \explode('::', $name);
-            $normalizedName = $normalizedName[\count($normalizedName) - 1];
+            $normalizedName = explode('::', $name);
+            $normalizedName = $normalizedName[count($normalizedName) - 1];
             $normalizedBuiltIns[$normalizedName] = $value;
         }
-        return \array_merge($normalizedBuiltIns, $this->getClientContextParams());
+        return array_merge($normalizedBuiltIns, $this->getClientContextParams());
     }
     protected function isUseEndpointV2()
     {
         return $this->endpointProvider instanceof EndpointProviderV2;
-    }
-    public static function emitDeprecationWarning()
-    {
-        \trigger_error("This method is deprecated. It will be removed in an upcoming release.", \E_USER_DEPRECATED);
-        $phpVersion = \PHP_VERSION_ID;
-        if ($phpVersion < 70205) {
-            $phpVersionString = \phpversion();
-            @\trigger_error("This installation of the SDK is using PHP version" . " {$phpVersionString}, which will be deprecated on August" . " 15th, 2023.  Please upgrade your PHP version to a minimum of" . " 7.2.5 before then to continue receiving updates to the AWS" . " SDK for PHP.  To disable this warning, set" . " suppress_php_deprecation_warning to true on the client constructor" . " or set the environment variable AWS_SUPPRESS_PHP_DEPRECATION_WARNING" . " to true.", \E_USER_DEPRECATED);
-        }
     }
     /**
      * Returns a service model and doc model with any necessary changes
@@ -589,7 +689,7 @@ class AwsClient implements AwsClientInterface
                 unset($api['operations'][$op], $docs['operations'][$op]);
             }
         }
-        \ksort($api['operations']);
+        ksort($api['operations']);
         return [new Service($api, ApiProvider::defaultProvider()), new DocModel($docs)];
     }
     /**

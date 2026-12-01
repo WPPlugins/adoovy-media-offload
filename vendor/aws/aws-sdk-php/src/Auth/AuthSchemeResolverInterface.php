@@ -5,7 +5,6 @@ namespace SMOFVendor\Aws\Auth;
 use SMOFVendor\Aws\Identity\IdentityInterface;
 /**
  * An AuthSchemeResolver object determines which auth scheme will be used for request signing.
- * @internal
  */
 interface AuthSchemeResolverInterface
 {
@@ -13,9 +12,9 @@ interface AuthSchemeResolverInterface
      * Selects an auth scheme for request signing.
      *
      * @param array $authSchemes a priority-ordered list of authentication schemes.
-     * @param IdentityInterface $identity Credentials to be used in request signing.
+     * @param array $args
      *
-     * @return string
+     * @return string|null
      */
-    public function selectAuthScheme(array $authSchemes, array $args) : ?string;
+    public function selectAuthScheme(array $authSchemes, array $args): ?string;
 }

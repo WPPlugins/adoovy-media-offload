@@ -2,9 +2,9 @@
 Contributors: adoovy
 Tags: offload, s3, cloudflare r2, media library, cdn
 Requires at least: 5.6
-Tested up to: 7.1
-Requires PHP: 8.1
-Stable tag: 4.5.0
+Tested up to: 7.2
+Requires PHP: 8.2
+Stable tag: 4.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -242,6 +242,10 @@ Licensed under GPL v2 or later: https://www.gnu.org/licenses/gpl-2.0.html
 
 == Changelog ==
 
+= 4.5.1 =
+* Tweak: simplified the footer text on the plugin's admin pages.
+* Tested up to WordPress 7.2.
+
 = 4.5.0 =
 * Fix: text domain now matches the plugin slug (adoovy-media-offload); output escaping, prepared SQL, translator comments, input sanitization and date handling updated to meet WordPress.org plugin guidelines.
 * New: footer shows version and a link to the developer (Adoovy).
@@ -452,6 +456,9 @@ Licensed under GPL v2 or later: https://www.gnu.org/licenses/gpl-2.0.html
 - Initial release.
 
 == Upgrade Notice ==
+
+= 4.5.1 =
+Minor footer tweak and compatibility update for WordPress 7.2.
 
 = 4.5.0 =
 New premium admin interface by Adoovy, WordPress.org compliance fixes, and automatic import of settings and offload records from Advanced Media Offloader.

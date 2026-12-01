@@ -4,7 +4,6 @@ namespace SMOFVendor\Aws\EndpointV2\Rule;
 
 use SMOFVendor\Aws\EndpointV2\Ruleset\RulesetStandardLibrary;
 use SMOFVendor\Aws\Exception\UnresolvedEndpointException;
-/** @internal */
 class ErrorRule extends AbstractRule
 {
     /** @var array */

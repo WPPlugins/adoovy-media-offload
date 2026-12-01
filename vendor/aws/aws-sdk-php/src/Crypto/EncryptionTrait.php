@@ -5,7 +5,7 @@ namespace SMOFVendor\Aws\Crypto;
 use SMOFVendor\GuzzleHttp\Psr7;
 use SMOFVendor\GuzzleHttp\Psr7\AppendStream;
 use SMOFVendor\GuzzleHttp\Psr7\Stream;
-/** @internal */
+use SMOFVendor\Psr\Http\Message\StreamInterface;
 trait EncryptionTrait
 {
     private static $allowedOptions = ['Cipher' => \true, 'KeySize' => \true, 'Aad' => \true];
@@ -22,7 +22,7 @@ trait EncryptionTrait
      *
      * @internal
      */
-    protected abstract function buildCipherMethod($cipherName, $iv, $keySize);
+    abstract protected function buildCipherMethod($cipherName, $iv, $keySize);
     /**
      * Builds an AesStreamInterface and populates encryption metadata into the
      * supplied envelope.
@@ -43,10 +43,10 @@ trait EncryptionTrait
      *
      * @internal
      */
-    public function encrypt(Stream $plaintext, array $cipherOptions, MaterialsProvider $provider, MetadataEnvelope $envelope)
+    public function encrypt(StreamInterface $plaintext, array $cipherOptions, MaterialsProvider $provider, MetadataEnvelope $envelope)
     {
         $materialsDescription = $provider->getMaterialsDescription();
-        $cipherOptions = \array_intersect_key($cipherOptions, self::$allowedOptions);
+        $cipherOptions = array_intersect_key($cipherOptions, self::$allowedOptions);
         if (empty($cipherOptions['Cipher'])) {
             throw new \InvalidArgumentException('An encryption cipher must be' . ' specified in the "cipher_options".');
         }
@@ -56,7 +56,7 @@ trait EncryptionTrait
         if (empty($cipherOptions['KeySize'])) {
             $cipherOptions['KeySize'] = 256;
         }
-        if (!\is_int($cipherOptions['KeySize'])) {
+        if (!is_int($cipherOptions['KeySize'])) {
             throw new \InvalidArgumentException('The cipher "KeySize" must be' . ' an integer.');
         }
         if (!MaterialsProvider::isSupportedKeySize($cipherOptions['KeySize'])) {
@@ -68,13 +68,13 @@ trait EncryptionTrait
         // Populate envelope data
         $envelope[MetadataEnvelope::CONTENT_KEY_V2_HEADER] = $provider->encryptCek($cek, $materialsDescription);
         unset($cek);
-        $envelope[MetadataEnvelope::IV_HEADER] = \base64_encode($cipherOptions['Iv']);
+        $envelope[MetadataEnvelope::IV_HEADER] = base64_encode($cipherOptions['Iv']);
         $envelope[MetadataEnvelope::KEY_WRAP_ALGORITHM_HEADER] = $provider->getWrapAlgorithmName();
         $envelope[MetadataEnvelope::CONTENT_CRYPTO_SCHEME_HEADER] = $aesName;
-        $envelope[MetadataEnvelope::UNENCRYPTED_CONTENT_LENGTH_HEADER] = \strlen($plaintext);
-        $envelope[MetadataEnvelope::MATERIALS_DESCRIPTION_HEADER] = \json_encode($materialsDescription);
+        $envelope[MetadataEnvelope::UNENCRYPTED_CONTENT_LENGTH_HEADER] = strlen($plaintext);
+        $envelope[MetadataEnvelope::MATERIALS_DESCRIPTION_HEADER] = json_encode($materialsDescription);
         if (!empty($cipherOptions['Tag'])) {
-            $envelope[MetadataEnvelope::CRYPTO_TAG_LENGTH_HEADER] = \strlen($cipherOptions['Tag']) * 8;
+            $envelope[MetadataEnvelope::CRYPTO_TAG_LENGTH_HEADER] = strlen($cipherOptions['Tag']) * 8;
         }
         return $encryptingStream;
     }
@@ -93,14 +93,14 @@ trait EncryptionTrait
      *
      * @internal
      */
-    protected function getEncryptingStream(Stream $plaintext, $cek, &$cipherOptions)
+    protected function getEncryptingStream(StreamInterface $plaintext, $cek, &$cipherOptions)
     {
         switch ($cipherOptions['Cipher']) {
             case 'gcm':
                 $cipherOptions['TagLength'] = 16;
                 $cipherTextStream = new AesGcmEncryptingStream($plaintext, $cek, $cipherOptions['Iv'], $cipherOptions['Aad'] = isset($cipherOptions['Aad']) ? $cipherOptions['Aad'] : '', $cipherOptions['TagLength'], $cipherOptions['KeySize']);
                 if (!empty($cipherOptions['Aad'])) {
-                    \trigger_error("'Aad' has been supplied for content encryption" . " with " . $cipherTextStream->getAesName() . ". The" . " PHP SDK encryption client can decrypt an object" . " encrypted in this way, but other AWS SDKs may not be" . " able to.", \E_USER_WARNING);
+                    trigger_error("'Aad' has been supplied for content encryption" . " with " . $cipherTextStream->getAesName() . ". The" . " PHP SDK encryption client can decrypt an object" . " encrypted in this way, but other AWS SDKs may not be" . " able to.", \E_USER_WARNING);
                 }
                 $appendStream = new AppendStream([$cipherTextStream->createStream()]);
                 $cipherOptions['Tag'] = $cipherTextStream->getTag();

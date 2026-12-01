@@ -4,7 +4,6 @@ namespace SMOFVendor\GuzzleHttp\Cookie;
 
 /**
  * Persists cookies in the client session
- * @internal
  */
 class SessionCookieJar extends CookieJar
 {
@@ -41,7 +40,7 @@ class SessionCookieJar extends CookieJar
     /**
      * Save cookies to the client session
      */
-    public function save() : void
+    public function save(): void
     {
         $json = [];
         /** @var SetCookie $cookie */
@@ -50,22 +49,33 @@ class SessionCookieJar extends CookieJar
                 $json[] = $cookie->toArray();
             }
         }
-        $_SESSION[$this->sessionKey] = \json_encode($json);
+        $json = \json_encode($json);
+        if (\false === $json) {
+            throw new \RuntimeException('Unable to encode cookie data');
+        }
+        $_SESSION[$this->sessionKey] = $json;
     }
     /**
      * Load the contents of the client session into the data array
      */
-    protected function load() : void
+    protected function load(): void
     {
         if (!isset($_SESSION[$this->sessionKey])) {
             return;
         }
-        $data = \json_decode($_SESSION[$this->sessionKey], \true);
+        $json = $_SESSION[$this->sessionKey];
+        if (!\is_string($json)) {
+            throw new \RuntimeException('Invalid cookie data');
+        }
+        $data = \json_decode($json, \true);
         if (\is_array($data)) {
             foreach ($data as $cookie) {
+                if (!\is_array($cookie)) {
+                    throw new \RuntimeException('Invalid cookie data');
+                }
                 $this->setCookie(new SetCookie($cookie));
             }
-        } elseif (\strlen($data)) {
+        } elseif (\is_scalar($data) && \strlen((string) $data)) {
             throw new \RuntimeException('Invalid cookie data');
         }
     }

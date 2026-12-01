@@ -22,7 +22,6 @@ use SMOFVendor\Psr\Http\Message\ResponseInterface;
  *   response) was received.
  * - connection_error: (bool) True if the error is the result of failing to
  *   connect.
- * @internal
  */
 class WrappedHttpHandler
 {
@@ -67,16 +66,16 @@ class WrappedHttpHandler
         $options = $command['@http'] ?: [];
         $stats = [];
         if ($this->collectStats || !empty($options['collect_stats'])) {
-            $options['http_stats_receiver'] = static function (array $transferStats) use(&$stats) {
+            $options['http_stats_receiver'] = static function (array $transferStats) use (&$stats) {
                 $stats = $transferStats;
             };
         } elseif (isset($options['http_stats_receiver'])) {
-            throw new \InvalidArgumentException('Providing a custom HTTP stats' . ' receiver to Aws\\WrappedHttpHandler is not supported.');
+            throw new \InvalidArgumentException('Providing a custom HTTP stats' . ' receiver to Aws\WrappedHttpHandler is not supported.');
         }
-        return Promise\Create::promiseFor($fn($request, $options))->then(function (ResponseInterface $res) use($command, $request, &$stats) {
+        return Promise\Create::promiseFor($fn($request, $options))->then(function (ResponseInterface $res) use ($command, $request, &$stats) {
             return $this->parseResponse($command, $request, $res, $stats);
-        }, function ($err) use($request, $command, &$stats) {
-            if (\is_array($err)) {
+        }, function ($err) use ($request, $command, &$stats) {
+            if (is_array($err)) {
                 $err = $this->parseError($err, $request, $command, $stats);
             }
             return new Promise\RejectedPromise($err);
@@ -101,7 +100,7 @@ class WrappedHttpHandler
         }
         // Bring headers into the metadata array.
         foreach ($response->getHeaders() as $name => $values) {
-            $metadata['headers'][\strtolower($name)] = $values[0];
+            $metadata['headers'][strtolower($name)] = $values[0];
         }
         $result['@metadata'] = $metadata;
         return $result;
@@ -121,13 +120,18 @@ class WrappedHttpHandler
         if (!isset($err['exception'])) {
             throw new \RuntimeException('The HTTP handler was rejected without an "exception" key value pair.');
         }
-        $serviceError = "AWS HTTP error: " . $err['exception']->getMessage();
-        if (!isset($err['response'])) {
-            $parts = ['response' => null];
+        $serviceError = "AWS HTTP error:\n";
+        // A 2xx status on a rejected promise means the transport failed
+        // mid-body after a success response was received; there is no error
+        // document to parse, and parsing one would buffer the entire partial
+        // body into memory.
+        if (!isset($err['response']) || $err['response']->getStatusCode() < 300) {
+            $parts = ['response' => $err['response'] ?? null];
+            $serviceError .= $err['exception']->getMessage();
         } else {
             try {
-                $parts = \call_user_func($this->errorParser, $err['response'], $command);
-                $serviceError .= " {$parts['code']} ({$parts['type']}): " . "{$parts['message']} - " . $err['response']->getBody();
+                $parts = call_user_func($this->errorParser, $err['response'], $command);
+                $serviceError .= "{$parts['code']} ({$parts['type']}): " . "{$parts['message']}";
             } catch (ParserException $e) {
                 $parts = [];
                 $serviceError .= ' Unable to parse error information from ' . "response - {$e->getMessage()}";
@@ -138,6 +142,6 @@ class WrappedHttpHandler
         $parts['request'] = $request;
         $parts['connection_error'] = !empty($err['connection_error']);
         $parts['transfer_stats'] = $stats;
-        return new $this->exceptionClass(\sprintf('Error executing "%s" on "%s"; %s', $command->getName(), $request->getUri(), $serviceError), $command, $parts, $err['exception']);
+        return new $this->exceptionClass(sprintf('Error executing "%s" on "%s"; %s', $command->getName(), $request->getUri(), $serviceError), $command, $parts, $err['exception']);
     }
 }

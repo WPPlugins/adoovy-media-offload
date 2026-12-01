@@ -2,7 +2,6 @@
 
 namespace SMOFVendor\Aws\Endpoint\UseFipsEndpoint;
 
-/** @internal */
 interface ConfigurationInterface
 {
     /**

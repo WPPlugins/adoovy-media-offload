@@ -5,7 +5,6 @@ namespace SMOFVendor\Aws\Signature;
 use SMOFVendor\Aws\Credentials\CredentialsInterface;
 use SMOFVendor\AWS\CRT\Auth\Signable;
 use SMOFVendor\AWS\CRT\Auth\SignatureType;
-use SMOFVendor\AWS\CRT\Auth\SignedBodyHeaderType;
 use SMOFVendor\AWS\CRT\Auth\Signing;
 use SMOFVendor\AWS\CRT\Auth\SigningAlgorithm;
 use SMOFVendor\AWS\CRT\Auth\SigningConfigAWS;
@@ -18,12 +17,11 @@ use SMOFVendor\Psr\Http\Message\RequestInterface;
 /**
  * Signature Version 4
  * @link http://docs.aws.amazon.com/general/latest/gr/signature-version-4.html
- * @internal
  */
 class SignatureV4 implements SignatureInterface
 {
     use SignatureTrait;
-    const ISO8601_BASIC = 'Ymd\THis\Z';
+    const ISO8601_BASIC = 'SMOFVendor\Ymd\THis\Z';
     const UNSIGNED_PAYLOAD = 'UNSIGNED-PAYLOAD';
     const AMZ_CONTENT_SHA256_HEADER = 'X-Amz-Content-Sha256';
     /** @var string */
@@ -43,7 +41,21 @@ class SignatureV4 implements SignatureInterface
      */
     protected function getHeaderBlacklist()
     {
-        return ['cache-control' => \true, 'content-type' => \true, 'content-length' => \true, 'expect' => \true, 'max-forwards' => \true, 'pragma' => \true, 'range' => \true, 'te' => \true, 'if-match' => \true, 'if-none-match' => \true, 'if-modified-since' => \true, 'if-unmodified-since' => \true, 'if-range' => \true, 'accept' => \true, 'authorization' => \true, 'proxy-authorization' => \true, 'from' => \true, 'referer' => \true, 'user-agent' => \true, 'X-Amz-User-Agent' => \true, 'x-amzn-trace-id' => \true, 'aws-sdk-invocation-id' => \true, 'aws-sdk-retry' => \true];
+        return ['cache-control' => \true, 'content-length' => \true, 'expect' => \true, 'max-forwards' => \true, 'pragma' => \true, 'range' => \true, 'te' => \true, 'if-match' => \true, 'if-none-match' => \true, 'if-modified-since' => \true, 'if-unmodified-since' => \true, 'if-range' => \true, 'accept' => \true, 'authorization' => \true, 'proxy-authorization' => \true, 'from' => \true, 'referer' => \true, 'user-agent' => \true, 'x-amzn-trace-id' => \true, 'amz-sdk-invocation-id' => \true, 'amz-sdk-request' => \true];
+    }
+    /**
+     * Headers that must be excluded from presigned URLs (in addition to
+     * the regular header blacklist). These headers are excluded because the
+     * consumer of the presigned URL cannot reliably reproduce them at the
+     * time the URL is used:
+     *  - content-type: caller-determined at upload time
+     *  - x-amz-user-agent: specific to the SDK that generated the URL
+     *
+     * @return array
+     */
+    protected function getPresignHeaderDenyList()
+    {
+        return ['content-type' => \true, 'x-amz-user-agent' => \true];
     }
     /**
      * @param string $service Service name to use when signing
@@ -64,8 +76,8 @@ class SignatureV4 implements SignatureInterface
      */
     public function signRequest(RequestInterface $request, CredentialsInterface $credentials, $signingService = null)
     {
-        $ldt = \gmdate(self::ISO8601_BASIC);
-        $sdt = \substr($ldt, 0, 8);
+        $ldt = gmdate(self::ISO8601_BASIC);
+        $sdt = substr($ldt, 0, 8);
         $parsed = $this->parseRequest($request);
         $parsed['headers']['X-Amz-Date'] = [$ldt];
         if ($token = $credentials->getSecurityToken()) {
@@ -83,7 +95,7 @@ class SignatureV4 implements SignatureInterface
         $context = $this->createContext($parsed, $payload);
         $toSign = $this->createStringToSign($ldt, $cs, $context['creq']);
         $signingKey = $this->getSigningKey($sdt, $this->region, $service, $credentials->getSecretKey());
-        $signature = \hash_hmac('sha256', $toSign, $signingKey);
+        $signature = hash_hmac('sha256', $toSign, $signingKey);
         $parsed['headers']['Authorization'] = ["AWS4-HMAC-SHA256 " . "Credential={$credentials->getAccessKeyId()}/{$cs}, " . "SignedHeaders={$context['headers']}, Signature={$signature}"];
         return $this->buildRequest($parsed);
     }
@@ -99,11 +111,12 @@ class SignatureV4 implements SignatureInterface
         $presignHeaders = [];
         $blacklist = $this->getHeaderBlacklist();
         foreach ($headers as $name => $value) {
-            $lName = \strtolower($name);
+            $lName = strtolower($name);
             if (!isset($blacklist[$lName]) && $name !== self::AMZ_CONTENT_SHA256_HEADER) {
                 $presignHeaders[] = $lName;
             }
         }
+        sort($presignHeaders);
         return $presignHeaders;
     }
     /**
@@ -111,15 +124,15 @@ class SignatureV4 implements SignatureInterface
      */
     public function presign(RequestInterface $request, CredentialsInterface $credentials, $expires, array $options = [])
     {
-        $startTimestamp = isset($options['start_time']) ? $this->convertToTimestamp($options['start_time'], null) : \time();
+        $startTimestamp = isset($options['start_time']) ? $this->convertToTimestamp($options['start_time'], null) : time();
         $expiresTimestamp = $this->convertToTimestamp($expires, $startTimestamp);
         if ($this->useV4a) {
             return $this->presignWithV4a($request, $credentials, $this->convertExpires($expiresTimestamp, $startTimestamp));
         }
         $parsed = $this->createPresignedRequest($request, $credentials);
         $payload = $this->getPresignedPayload($request);
-        $httpDate = \gmdate(self::ISO8601_BASIC, $startTimestamp);
-        $shortDate = \substr($httpDate, 0, 8);
+        $httpDate = gmdate(self::ISO8601_BASIC, $startTimestamp);
+        $shortDate = substr($httpDate, 0, 8);
         $scope = $this->createScope($shortDate, $this->region, $this->service);
         $credential = $credentials->getAccessKeyId() . '/' . $scope;
         if ($credentials->getSecurityToken()) {
@@ -127,13 +140,13 @@ class SignatureV4 implements SignatureInterface
         }
         $parsed['query']['X-Amz-Algorithm'] = 'AWS4-HMAC-SHA256';
         $parsed['query']['X-Amz-Credential'] = $credential;
-        $parsed['query']['X-Amz-Date'] = \gmdate('Ymd\THis\Z', $startTimestamp);
-        $parsed['query']['X-Amz-SignedHeaders'] = \implode(';', $this->getPresignHeaders($parsed['headers']));
+        $parsed['query']['X-Amz-Date'] = gmdate('Ymd\THis\Z', $startTimestamp);
+        $parsed['query']['X-Amz-SignedHeaders'] = implode(';', $this->getPresignHeaders($parsed['headers']));
         $parsed['query']['X-Amz-Expires'] = $this->convertExpires($expiresTimestamp, $startTimestamp);
         $context = $this->createContext($parsed, $payload);
         $stringToSign = $this->createStringToSign($httpDate, $scope, $context['creq']);
         $key = $this->getSigningKey($shortDate, $this->region, $this->service, $credentials->getSecretKey());
-        $parsed['query']['X-Amz-Signature'] = \hash_hmac('sha256', $stringToSign, $key);
+        $parsed['query']['X-Amz-Signature'] = hash_hmac('sha256', $stringToSign, $key);
         return $this->buildRequest($parsed);
     }
     /**
@@ -185,12 +198,12 @@ class SignatureV4 implements SignatureInterface
     }
     protected function createCanonicalizedPath($path)
     {
-        $doubleEncoded = \rawurlencode(\ltrim($path, '/'));
-        return '/' . \str_replace('%2F', '/', $doubleEncoded);
+        $doubleEncoded = rawurlencode(ltrim($path, '/'));
+        return '/' . str_replace('%2F', '/', $doubleEncoded);
     }
     private function createStringToSign($longDate, $credentialScope, $creq)
     {
-        $hash = \hash('sha256', $creq);
+        $hash = hash('sha256', $creq);
         return "AWS4-HMAC-SHA256\n{$longDate}\n{$credentialScope}\n{$hash}";
     }
     private function createPresignedRequest(RequestInterface $request, CredentialsInterface $credentials)
@@ -215,23 +228,23 @@ class SignatureV4 implements SignatureInterface
         // Case-insensitively aggregate all of the headers.
         $aggregate = [];
         foreach ($parsedRequest['headers'] as $key => $values) {
-            $key = \strtolower($key);
+            $key = strtolower($key);
             if (!isset($blacklist[$key])) {
                 foreach ($values as $v) {
                     $aggregate[$key][] = $v;
                 }
             }
         }
-        \ksort($aggregate);
+        ksort($aggregate);
         $canonHeaders = [];
         foreach ($aggregate as $k => $v) {
-            if (\count($v) > 0) {
-                \sort($v);
+            if (count($v) > 0) {
+                sort($v);
             }
-            $canonHeaders[] = $k . ':' . \preg_replace('/\\s+/', ' ', \implode(',', $v));
+            $canonHeaders[] = $k . ':' . preg_replace('/\s+/', ' ', implode(',', $v));
         }
-        $signedHeadersString = \implode(';', \array_keys($aggregate));
-        $canon .= \implode("\n", $canonHeaders) . "\n\n" . $signedHeadersString . "\n" . $payload;
+        $signedHeadersString = implode(';', array_keys($aggregate));
+        $canon .= implode("\n", $canonHeaders) . "\n\n" . $signedHeadersString . "\n" . $payload;
         return ['creq' => $canon, 'headers' => $signedHeadersString];
     }
     private function getCanonicalizedQuery(array $query)
@@ -241,29 +254,62 @@ class SignatureV4 implements SignatureInterface
             return '';
         }
         $qs = '';
-        \ksort($query);
+        uksort($query, static function (string $a, string $b): int {
+            return strcmp(rawurlencode($a), rawurlencode($b));
+        });
         foreach ($query as $k => $v) {
-            if (!\is_array($v)) {
-                $qs .= \rawurlencode($k) . '=' . \rawurlencode($v !== null ? $v : '') . '&';
+            if (!is_array($v)) {
+                $qs .= rawurlencode($k) . '=' . rawurlencode($v !== null ? $v : '') . '&';
             } else {
-                \sort($v);
+                sort($v, \SORT_STRING);
                 foreach ($v as $value) {
-                    $qs .= \rawurlencode($k) . '=' . \rawurlencode($value !== null ? $value : '') . '&';
+                    $qs .= rawurlencode($k) . '=' . rawurlencode($value !== null ? $value : '') . '&';
                 }
             }
         }
-        return \substr($qs, 0, -1);
+        return substr($qs, 0, -1);
     }
     private function convertToTimestamp($dateValue, $relativeTimeBase = null)
     {
         if ($dateValue instanceof \DateTimeInterface) {
             $timestamp = $dateValue->getTimestamp();
-        } elseif (!\is_numeric($dateValue)) {
-            $timestamp = \strtotime($dateValue, $relativeTimeBase === null ? \time() : $relativeTimeBase);
+        } elseif (!is_numeric($dateValue)) {
+            $relativeTimeBase = $relativeTimeBase === null ? time() : $relativeTimeBase;
+            $timestamp = $this->addElapsedTime($dateValue, $relativeTimeBase) ?? strtotime($dateValue, $relativeTimeBase);
         } else {
             $timestamp = $dateValue;
         }
         return $timestamp;
+    }
+    /**
+     * Adds a relative time of only hours, minutes, seconds and smaller units
+     * (for example "+15 minutes") as elapsed time, in UTC.
+     *
+     * strtotime() adds these units as wall-clock time in the default
+     * timezone. When the result falls into the repeated hour of a daylight
+     * saving time change, it is one hour too late, so a "+15 minutes"
+     * presigned URL gets X-Amz-Expires=4500.
+     *
+     * Returns null for all other values, which keep the strtotime() result.
+     */
+    private function addElapsedTime(string $dateValue, int $relativeTimeBase): ?int
+    {
+        $parsed = date_parse($dateValue);
+        if ($parsed['error_count'] > 0 || $parsed['warning_count'] > 0 || !isset($parsed['relative']) || isset($parsed['zone_type'])) {
+            return null;
+        }
+        foreach (['year', 'month', 'day', 'hour', 'minute', 'second'] as $field) {
+            if ($parsed[$field] !== \false) {
+                return null;
+            }
+        }
+        $relative = $parsed['relative'];
+        $timeOnly = ['year', 'month', 'day', 'hour', 'minute', 'second', 'microsecond'];
+        if ($relative['year'] !== 0 || $relative['month'] !== 0 || $relative['day'] !== 0 || array_diff(array_keys($relative), $timeOnly) !== []) {
+            return null;
+        }
+        // A "@timestamp" date is in UTC, which has no daylight saving time.
+        return (new \DateTimeImmutable('@' . $relativeTimeBase))->modify($dateValue)->getTimestamp();
     }
     private function convertExpires($expiresTimestamp, $startTimestamp)
     {
@@ -276,15 +322,16 @@ class SignatureV4 implements SignatureInterface
     }
     private function moveHeadersToQuery(array $parsedRequest)
     {
-        //x-amz-user-agent shouldn't be put in a query param
-        unset($parsedRequest['headers']['X-Amz-User-Agent']);
+        $presignDenyList = $this->getPresignHeaderDenyList();
+        $blacklist = $this->getHeaderBlacklist() + $presignDenyList;
         foreach ($parsedRequest['headers'] as $name => $header) {
-            $lname = \strtolower($name);
-            if (\substr($lname, 0, 5) == 'x-amz') {
+            $lname = strtolower($name);
+            // Move x-amz-* headers into the query string, but skip those that
+            // must not appear in presigned URLs (e.g. x-amz-user-agent).
+            if (substr($lname, 0, 5) == 'x-amz' && !isset($presignDenyList[$lname])) {
                 $parsedRequest['query'][$name] = $header;
             }
-            $blacklist = $this->getHeaderBlacklist();
-            if (isset($blacklist[$lname]) || $lname === \strtolower(self::AMZ_CONTENT_SHA256_HEADER)) {
+            if (isset($blacklist[$lname]) || $lname === strtolower(self::AMZ_CONTENT_SHA256_HEADER)) {
                 unset($parsedRequest['headers'][$name]);
             }
         }
@@ -296,7 +343,8 @@ class SignatureV4 implements SignatureInterface
         /** @var RequestInterface $request */
         $request = $request->withoutHeader('X-Amz-Date')->withoutHeader('Date')->withoutHeader('Authorization');
         $uri = $request->getUri();
-        return ['method' => $request->getMethod(), 'path' => $uri->getPath(), 'query' => Psr7\Query::parse($uri->getQuery()), 'uri' => $uri, 'headers' => $request->getHeaders(), 'body' => $request->getBody(), 'version' => $request->getProtocolVersion()];
+        $path = method_exists(Psr7\Uri::class, 'rawPath') ? Psr7\Uri::rawPath($uri) : $uri->getPath();
+        return ['method' => $request->getMethod(), 'path' => $path, 'query' => Psr7\Query::parse($uri->getQuery()), 'uri' => $uri, 'headers' => $request->getHeaders(), 'body' => $request->getBody(), 'version' => $request->getProtocolVersion()];
     }
     private function buildRequest(array $req)
     {
@@ -307,7 +355,7 @@ class SignatureV4 implements SignatureInterface
     }
     protected function verifyCRTLoaded()
     {
-        if (!\extension_loaded('awscrt')) {
+        if (!extension_loaded('awscrt')) {
             throw new CommonRuntimeException("AWS Common Runtime for PHP is required to use Signature V4A" . ".  Please install it using the instructions found at" . " https://github.com/aws/aws-sdk-php/blob/master/CRT_INSTRUCTIONS.md");
         }
     }
@@ -317,7 +365,7 @@ class SignatureV4 implements SignatureInterface
     }
     private function removeIllegalV4aHeaders(&$request)
     {
-        $illegalV4aHeaders = [self::AMZ_CONTENT_SHA256_HEADER, "aws-sdk-invocation-id", "aws-sdk-retry", 'x-amz-region-set'];
+        static $illegalV4aHeaders = [self::AMZ_CONTENT_SHA256_HEADER, 'amz-sdk-invocation-id', 'amz-sdk-request', 'x-amz-region-set', 'transfer-encoding'];
         $storedHeaders = [];
         foreach ($illegalV4aHeaders as $header) {
             if ($request->hasHeader($header)) {
@@ -334,7 +382,7 @@ class SignatureV4 implements SignatureInterface
             (string) $request->getUri(),
             [],
             //leave empty as the query is parsed from the uri object
-            \array_map(function ($header) {
+            array_map(function ($header) {
                 return $header[0];
             }, $request->getHeaders())
         );
@@ -349,10 +397,10 @@ class SignatureV4 implements SignatureInterface
     protected function signWithV4a(CredentialsInterface $credentials, RequestInterface $request, $signingService, ?SigningConfigAWS $signingConfig = null)
     {
         $this->verifyCRTLoaded();
-        $signingConfig = $signingConfig ?? new SigningConfigAWS(['algorithm' => SigningAlgorithm::SIGv4_ASYMMETRIC, 'signature_type' => SignatureType::HTTP_REQUEST_HEADERS, 'credentials_provider' => $this->createCRTStaticCredentialsProvider($credentials), 'signed_body_value' => $this->getPayload($request), 'should_normalize_uri_path' => \true, 'use_double_uri_encode' => \true, 'region' => $this->region, 'service' => $signingService, 'date' => \time()]);
+        $signingConfig = $signingConfig ?? new SigningConfigAWS(['algorithm' => SigningAlgorithm::SIGv4_ASYMMETRIC, 'signature_type' => SignatureType::HTTP_REQUEST_HEADERS, 'credentials_provider' => $this->createCRTStaticCredentialsProvider($credentials), 'signed_body_value' => $this->getPayload($request), 'should_normalize_uri_path' => \true, 'use_double_uri_encode' => \true, 'region' => $this->region, 'service' => $signingService, 'date' => time()]);
         $removedIllegalHeaders = $this->removeIllegalV4aHeaders($request);
         $http_request = $this->CRTRequestFromGuzzleRequest($request);
-        Signing::signRequestAws(Signable::fromHttpRequest($http_request), $signingConfig, function ($signing_result, $error_code) use(&$http_request) {
+        Signing::signRequestAws(Signable::fromHttpRequest($http_request), $signingConfig, function ($signing_result, $error_code) use (&$http_request) {
             $signing_result->applyToHttpRequest($http_request);
         });
         foreach ($removedIllegalHeaders as $header => $value) {
@@ -368,15 +416,16 @@ class SignatureV4 implements SignatureInterface
     {
         $this->verifyCRTLoaded();
         $credentials_provider = $this->createCRTStaticCredentialsProvider($credentials);
-        $signingConfig = new SigningConfigAWS(['algorithm' => SigningAlgorithm::SIGv4_ASYMMETRIC, 'signature_type' => SignatureType::HTTP_REQUEST_QUERY_PARAMS, 'credentials_provider' => $credentials_provider, 'signed_body_value' => $this->getPresignedPayload($request), 'region' => "*", 'service' => $this->service, 'date' => \time(), 'expiration_in_seconds' => $expires]);
+        $signingConfig = new SigningConfigAWS(['algorithm' => SigningAlgorithm::SIGv4_ASYMMETRIC, 'signature_type' => SignatureType::HTTP_REQUEST_QUERY_PARAMS, 'credentials_provider' => $credentials_provider, 'signed_body_value' => $this->getPresignedPayload($request), 'region' => "*", 'service' => $this->service, 'date' => time(), 'expiration_in_seconds' => $expires]);
         $this->removeIllegalV4aHeaders($request);
-        foreach ($this->getHeaderBlacklist() as $headerName => $headerValue) {
+        $denyList = $this->getHeaderBlacklist() + $this->getPresignHeaderDenyList();
+        foreach ($denyList as $headerName => $headerValue) {
             if ($request->hasHeader($headerName)) {
                 $request = $request->withoutHeader($headerName);
             }
         }
         $http_request = $this->CRTRequestFromGuzzleRequest($request);
-        Signing::signRequestAws(Signable::fromHttpRequest($http_request), $signingConfig, function ($signing_result, $error_code) use(&$http_request) {
+        Signing::signRequestAws(Signable::fromHttpRequest($http_request), $signingConfig, function ($signing_result, $error_code) use (&$http_request) {
             $signing_result->applyToHttpRequest($http_request);
         });
         return $request->withUri(new Psr7\Uri($http_request->pathAndQuery()));

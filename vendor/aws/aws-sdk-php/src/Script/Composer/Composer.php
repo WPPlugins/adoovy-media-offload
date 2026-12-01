@@ -5,9 +5,9 @@ namespace SMOFVendor\Aws\Script\Composer;
 use SMOFVendor\Composer\Script\Event;
 use SMOFVendor\Symfony\Component\Filesystem\Exception\IOException;
 use SMOFVendor\Symfony\Component\Filesystem\Filesystem;
-/** @internal */
 class Composer
 {
+    private static array $unsafeForDeletion = ['Kms' => \true, 'S3' => \true, 'SSO' => \true, 'SSOOIDC' => \true, 'Sts' => \true, 'Signin' => \true];
     public static function removeUnusedServicesInDev(Event $event, ?Filesystem $filesystem = null)
     {
         self::removeUnusedServicesWithConfig($event, $filesystem, \true);
@@ -23,7 +23,7 @@ class Composer
         }
         $composer = $event->getComposer();
         $extra = $composer->getPackage()->getExtra();
-        $listedServices = isset($extra['aws/aws-sdk-php']) ? $extra['aws/aws-sdk-php'] : [];
+        $listedServices = $extra['aws/aws-sdk-php'] ?? [];
         if ($listedServices) {
             $serviceMapping = self::buildServiceMapping();
             self::verifyListedServices($serviceMapping, $listedServices);
@@ -37,7 +37,7 @@ class Composer
     public static function buildServiceMapping()
     {
         $serviceMapping = [];
-        $manifest = (require __DIR__ . '/../../data/manifest.json.php');
+        $manifest = require __DIR__ . '/../../data/manifest.json.php';
         foreach ($manifest as $service => $attributes) {
             $serviceMapping[$attributes['namespace']] = $service;
         }
@@ -53,15 +53,15 @@ class Composer
     }
     private static function removeServiceDirs($event, $filesystem, $serviceMapping, $listedServices, $vendorPath)
     {
-        $unsafeForDeletion = ['Kms', 'S3', 'SSO', 'SSOOIDC', 'Sts'];
-        if (\in_array('DynamoDbStreams', $listedServices)) {
-            $unsafeForDeletion[] = 'DynamoDb';
+        $unsafeForDeletion = self::$unsafeForDeletion;
+        if (in_array('DynamoDbStreams', $listedServices)) {
+            $unsafeForDeletion['DynamoDb'] = \true;
         }
         $clientPath = $vendorPath . '/aws/aws-sdk-php/src/';
         $modelPath = $clientPath . 'data/';
         $deleteCount = 0;
         foreach ($serviceMapping as $clientName => $modelName) {
-            if (!\in_array($clientName, $listedServices) && !\in_array($clientName, $unsafeForDeletion)) {
+            if (!in_array($clientName, $listedServices) && !isset($unsafeForDeletion[$clientName])) {
                 $clientDir = $clientPath . $clientName;
                 $modelDir = $modelPath . $modelName;
                 if ($filesystem->exists([$clientDir, $modelDir])) {
@@ -77,7 +77,7 @@ class Composer
                             if (!$attempts) {
                                 throw new IOException("Removal failed after several attempts. Last error: " . $e->getMessage());
                             } else {
-                                \sleep($delay);
+                                sleep($delay);
                                 $event->getIO()->write("Error encountered: " . $e->getMessage() . ". Retrying...");
                                 $delay += 2;
                             }

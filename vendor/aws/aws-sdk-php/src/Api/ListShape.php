@@ -4,7 +4,6 @@ namespace SMOFVendor\Aws\Api;
 
 /**
  * Represents a list shape.
- * @internal
  */
 class ListShape extends Shape
 {
@@ -27,5 +26,12 @@ class ListShape extends Shape
             $this->member = Shape::create($this->definition['member'], $this->shapeMap);
         }
         return $this->member;
+    }
+    /**
+     * @return void
+     */
+    protected function clearResolvedModelCache()
+    {
+        $this->member = null;
     }
 }

@@ -29,7 +29,6 @@ class AdminFooterTexts implements ObserverInterface
     public function register(): void
     {
         add_action('admin_footer_text', [$this, 'run']);
-        add_filter('update_footer', [$this, 'admin_footer_version_text']);
     }
 
     public function run($text)

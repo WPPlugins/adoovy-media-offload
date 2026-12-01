@@ -4,7 +4,6 @@ namespace SMOFVendor\Aws\S3\RegionalEndpoint;
 
 /**
  * Provides access to S3 regional endpoints configuration options: endpoints_type
- * @internal
  */
 interface ConfigurationInterface
 {

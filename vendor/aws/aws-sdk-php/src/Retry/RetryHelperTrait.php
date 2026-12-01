@@ -4,12 +4,15 @@ namespace SMOFVendor\Aws\Retry;
 
 use SMOFVendor\Aws\Exception\AwsException;
 use SMOFVendor\Aws\ResultInterface;
-/** @internal */
 trait RetryHelperTrait
 {
-    private function addRetryHeader($request, $retries, $delayBy)
+    private function addRetryHeader($request, $retries, $maxAttempts = null)
     {
-        return $request->withHeader('aws-sdk-retry', "{$retries}/{$delayBy}");
+        $header = ['attempt=' . ($retries + 1)];
+        if ($maxAttempts !== null) {
+            $header[] = 'max=' . $maxAttempts;
+        }
+        return $request->withHeader('amz-sdk-request', implode('; ', $header));
     }
     private function updateStats($retries, $delay, array &$stats)
     {
